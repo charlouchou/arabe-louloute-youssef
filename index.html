@@ -118,7 +118,7 @@ $('#codebox').hidden=true;
 function showErr(m){const e=$('#err');e.textContent=m;e.hidden=!m}
 function status(t,sub){$('#st').innerHTML=esc(t)+(sub?`<small>${esc(sub)}</small>`:'')}
 async function call(action,data){
-  const r=await fetch(FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:C.code,action,...data})});
+  let r;try{r=await fetch(FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:C.code,action,...data})})}catch(x){const e=new Error("serveur de Youssef injoignable ("+x.message+"). Un bloqueur de publicités ou un pare-feu bloque peut-être supabase.co");e.step='serveur';throw e}
   const j=await r.json().catch(()=>({}));
   if(!r.ok){const e=new Error(j.error||('Erreur '+r.status));e.status=r.status;throw e}
   return j;
@@ -195,6 +195,7 @@ async function start(){
   Object.assign(me,{prenom:$('#prenom').value.trim()||'Louise',genre:$('#genre').value,level:+$('#level').value});LS.set('y_me',me);
   $('#go').disabled=true;status('Connexion…','Autorise le micro si ton navigateur le demande.');
   try{
+    if(!navigator.mediaDevices||!window.RTCPeerConnection)throw new Error("ce navigateur ne permet pas l'appel vocal. Essaie Chrome, Edge ou Safari à jour");
     C.mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
     const tk=await call('token',{prenom:me.prenom,genre:me.genre,level:me.level});
     LS.set('y_code',C.code);$('#codebox').hidden=true;
@@ -206,7 +207,8 @@ async function start(){
     dc.onopen=()=>dc.send(JSON.stringify({type:'response.create'}));
     pc.onconnectionstatechange=()=>{if(['failed','disconnected'].includes(pc.connectionState)&&C.sess&&!C.sess.ended){showErr("La connexion a été coupée. Le bilan est enregistré ; tu peux rappeler Youssef.");hang()}};
     const offer=await pc.createOffer();await pc.setLocalDescription(offer);
-    const r=await fetch('https://api.openai.com/v1/realtime/calls',{method:'POST',body:offer.sdp,headers:{Authorization:'Bearer '+tk.value,'Content-Type':'application/sdp'}});
+    let r;try{r=await fetch('https://api.openai.com/v1/realtime/calls',{method:'POST',body:offer.sdp,headers:{Authorization:'Bearer '+tk.value,'Content-Type':'application/sdp'}})}
+    catch(x){throw new Error("OpenAI injoignable ("+x.message+"). Un bloqueur de publicités ou un pare-feu bloque peut-être api.openai.com")}
     if(!r.ok)throw new Error('OpenAI '+r.status+' : '+(await r.text()).slice(0,200));
     await pc.setRemoteDescription({type:'answer',sdp:await r.text()});
     C.sess={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),date:today(),prenom:me.prenom,genre:me.genre,level:me.level,turns:[],errors:[],words:[],ended:false,bilan:null,source:'voix'};
