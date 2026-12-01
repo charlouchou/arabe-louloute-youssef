@@ -1,1 +1,63 @@
-# arabe-louloute-youssef
+# Parler avec Youssef
+
+Partenaire de conversation **à voix haute** en arabe standard (fusha), pour l'app
+[L'arabe de Louloute](https://claude.ai/artifact/PQCr1YbGPYt726KYfVvbw4#oral).
+
+Youssef, 40 ans, diplomate à Rabat, parle de la vie quotidienne et de l'actualité du monde arabe,
+au niveau choisi (1 à 5). Les corrections s'affichent à l'écran sous chaque phrase, sans couper la
+conversation. À la fin de l'appel : bilan (3 erreurs les plus fréquentes + nouveaux mots), repris dans
+le mail du lendemain matin.
+
+Page : **https://charlouchou.github.io/arabe-louloute-youssef/**
+
+## Comment ça marche
+
+```
+Navigateur (index.html, GitHub Pages)
+  │ 1. demande un jeton  ─────────────►  Supabase Edge Function « youssef »
+  │                                        • vérifie le code d'accès
+  │                                        • lit youssef_config (actualité, mots connus)
+  │                                        • crée un jeton temporaire OpenAI Realtime (10 min)
+  │ 2. voix ⇄ voix en direct (WebRTC) ──►  OpenAI Realtime (gpt-realtime)
+  │ 3. après chaque phrase : analyze ──►  fonction → OpenAI (gpt-5-mini) : traduction / correction
+  │ 4. save ───────────────────────────►  fonction → table youssef_sessions
+Tâche du matin (Claude) : lit youssef_sessions pour le mail, écrit youssef_config
+```
+
+La clé OpenAI reste dans les secrets Supabase : elle n'apparaît ni dans ce dépôt ni dans la page.
+
+## Pièces
+
+| Fichier | Rôle |
+|---|---|
+| `index.html` | Page vocale (aucune dépendance, aucun secret) |
+| `supabase/functions/youssef/index.ts` | Fonction serveur : `ping`, `token`, `analyze`, `save` |
+| `supabase/migrations/*.sql` | Tables `youssef_sessions` et `youssef_config` (RLS fermée, accès via la fonction) |
+
+Projet Supabase : `louloute-charlou-maroc` (ref `kbxansshesgqlhncnofg`).
+
+### Secrets de la fonction (Supabase → Edge Functions → Secrets)
+
+| Secret | Obligatoire | Rôle |
+|---|---|---|
+| `OPENAI_API_KEY` | oui | Clé OpenAI |
+| `YOUSSEF_ACCESS_CODE` | oui | Code tapé une fois sur la page ; protège le crédit OpenAI |
+| `YOUSSEF_REALTIME_MODEL` | non | Défaut `gpt-realtime` |
+| `YOUSSEF_TEXT_MODEL` | non | Défaut `gpt-5-mini` (traductions et corrections) |
+| `YOUSSEF_VOICE` | non | Défaut `cedar` |
+
+## Déployer
+
+```bash
+supabase link --project-ref kbxansshesgqlhncnofg
+supabase db push
+supabase functions deploy youssef --no-verify-jwt
+```
+
+La page est servie par GitHub Pages depuis la branche `main` (racine).
+
+## Garde-fous
+
+- Appel coupé automatiquement après 15 minutes.
+- Fonction : code d'accès obligatoire, origines autorisées limitées à GitHub Pages et localhost.
+- Pensez à fixer une limite de dépense mensuelle dans les réglages de facturation OpenAI.

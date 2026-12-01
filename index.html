@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Parler avec Youssef</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Readex+Pro:wght@300;400;600;700&display=swap">
+<style>
+/* VOICE: un appel chaleureux avec un collègue patient, pas un examen
+   IDEA: le combiné d'un téléphone de Rabat sous une étoile de zellige
+   PICTURE: le médaillon de Youssef qui respire quand il parle, la conversation qui s'écrit dessous
+   COLOUR and TYPE: bleu Majorelle, safran, menthe ; Amiri pour l'arabe, Readex Pro pour le reste (comme l'app)
+   LAYOUT: bandeau d'appel plein écran, puis une colonne calme de conversation */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e1530);--ink:light-dark(#141a33,#eef1ff);--mute:light-dark(#5b6283,#a9b0d6);
+--maj:light-dark(#2340c9,#3d5cf0);--majd:light-dark(#18298a,#1b2a75);--saf:#f2b632;--mint:light-dark(#0f8a63,#3fd3a0);
+--card:light-dark(#f3f5ff,#162048);--line:light-dark(#dfe3f7,#26305e);--red:#d64045}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Readex Pro",system-ui,sans-serif;overflow-x:clip}
+.ar{font-family:Amiri,"Noto Naskh Arabic",serif;direction:rtl;unicode-bidi:isolate}
+.wrap{max-width:820px;margin:0 auto}
+header{background:var(--maj);color:#fff;padding:clamp(22px,4vw,44px) max(5vw,16px) clamp(26px,4vw,40px);position:relative;overflow:hidden}
+header svg.star{position:absolute;inset-inline-end:-90px;top:-80px;width:min(440px,75vw);opacity:.2;pointer-events:none}
+header a{color:#fff;opacity:.85;font-size:15px}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:10px 0 6px;text-wrap:balance}
+.sub{margin:0;opacity:.88;max-width:60ch}
+.call{display:flex;align-items:center;gap:22px;margin-top:24px;position:relative;flex-wrap:wrap}
+.av{width:118px;height:118px;border-radius:50%;background:#fff;color:var(--majd);display:grid;place-items:center;font-size:36px;flex:none;box-shadow:0 0 0 0 rgba(242,182,50,.7)}
+.av.talk{animation:pulse 1.2s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(242,182,50,.75)}100%{box-shadow:0 0 0 26px rgba(242,182,50,0)}}
+@media(prefers-reduced-motion:reduce){.av.talk{animation:none;outline:4px solid var(--saf)}}
+.st{font-size:20px;font-weight:600}.st small{display:block;font-weight:400;opacity:.8;font-size:15px}
+main{padding:clamp(20px,4vw,40px) max(5vw,16px)}
+button{font:inherit;font-size:16px;border:0;border-radius:14px;min-height:48px;padding:0 20px;cursor:pointer;background:var(--maj);color:#fff;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button.soft{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+button.red{background:var(--red)}
+button.big{min-height:60px;font-size:19px;padding:0 28px;background:var(--saf);color:#1b1400}
+button.mini{min-height:36px;padding:0 10px;font-size:14px;border-radius:10px}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--saf);outline-offset:2px}
+input,select{font:inherit;font-size:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;min-height:46px;padding:8px 12px;width:100%}
+.form{display:grid;gap:14px;max-width:520px}
+.form label{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:14px}
+.note{font-size:14px;color:var(--mute);margin:4px 0 0}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.log{display:flex;flex-direction:column;gap:10px;margin:6px 0 20px}
+.msg{max-width:88%;padding:12px 16px;border-radius:18px}
+.msg.y{background:var(--card);border:1px solid var(--line);align-self:flex-start;border-end-start-radius:6px}
+.msg.u{background:var(--maj);color:#fff;align-self:flex-end;border-end-end-radius:6px}
+.msg.u .ar{font-size:22px;display:block;text-align:right}
+.yar{font-size:clamp(24px,3.4vw,30px);line-height:1.75;text-align:right;display:block}
+.ytr{font-style:italic;color:var(--mute);font-size:15px}
+.yfr{font-size:15px;margin-top:4px}.yfr summary{cursor:pointer;color:var(--mute);font-size:14px}
+.ynew{font-size:13px;margin-top:8px;padding-top:6px;border-top:1px dashed var(--line);color:var(--mute)}.ynew .ar{font-size:19px;color:var(--ink)}
+.corr{align-self:flex-end;max-width:88%;font-size:14px;background:color-mix(in srgb,var(--saf) 14%,transparent);border:1px solid color-mix(in srgb,var(--saf) 45%,transparent);border-radius:14px;padding:8px 12px}
+.corr.ok{background:transparent;border:0;color:var(--mint);font-weight:600;padding:0 4px}
+.corr .ar{font-size:21px}.corr s{opacity:.7}.corr .ce+.ce{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+.corr .ch{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600;margin-bottom:4px}
+.wait{opacity:.7;font-style:italic}
+.bil{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px 22px;margin-bottom:24px}
+.bil h2{margin:0 0 6px;font-size:26px}.bil ol{padding-inline-start:22px}.bil li{margin-bottom:8px}.bil .ar{font-size:21px}
+.w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.w .ar{font-size:26px;text-align:right}
+.err{background:color-mix(in srgb,var(--red) 14%,transparent);border:1px solid color-mix(in srgb,var(--red) 45%,transparent);border-radius:12px;padding:10px 14px;margin:0 0 14px}
+[hidden]{display:none!important}
+@media(max-width:600px){.call{gap:16px}.av{width:92px;height:92px;font-size:28px}.msg,.corr{max-width:96%}}
+</style>
+</head>
+<body>
+<header>
+<svg class="star" viewBox="-100 -100 200 200" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2.5"><polygon id="sq" points="0,-90 63.6,-63.6 90,0 63.6,63.6 0,90 -63.6,63.6 -90,0 -63.6,-63.6"/><use href="#sq" transform="rotate(22.5)"/><circle r="38"/><use href="#sq" transform="scale(.55)"/><use href="#sq" transform="rotate(22.5) scale(.55)"/></g><circle r="10" fill="#f2b632"/></svg>
+<div class="wrap">
+<a href="https://claude.ai/artifact/PQCr1YbGPYt726KYfVvbw4#oral">← L'arabe de Louloute</a>
+<h1>Parler avec Youssef <span class="ar" style="font-weight:400">· هَيَّا نَتَكَلَّمْ</span></h1>
+<p class="sub">Youssef, 40 ans, diplomate à Rabat, te parle en arabe standard, à ton niveau. Les corrections s'écrivent à l'écran, sans couper la conversation.</p>
+<div class="call"><div class="av ar" id="av">يُوسُف</div><div class="st" id="st">Prêt à t'appeler<small>Mets des écouteurs si tu peux.</small></div></div>
+</div>
+</header>
+<main><div class="wrap">
+<div class="err" id="err" role="alert" hidden></div>
+<section id="setup">
+<div id="bilan"></div>
+<div class="form">
+<label id="codebox">Code d'accès<input id="code" type="password" autocomplete="current-password" placeholder="Le code donné par Charles"></label>
+<label>Prénom<input id="prenom" autocomplete="given-name"></label>
+<label>Youssef s'adresse à toi<select id="genre"><option value="f">au féminin</option><option value="m">au masculin</option></select></label>
+<label>Difficulté<select id="level"></select></label>
+<p class="note" id="lvd" style="margin-top:-8px"></p>
+<div><button class="big" id="go">📞 Appeler Youssef</button></div>
+<p class="note">Le micro sert seulement pendant l'appel. La conversation est enregistrée pour le bilan du mail du lendemain matin.</p>
+</div>
+</section>
+<section id="live" hidden>
+<div class="bar" style="margin-bottom:16px"><button class="soft" id="mute">🎙️ Micro ouvert</button><span id="timer" class="note" style="margin:0"></span><span style="flex:1"></span><button class="red" id="hang">Raccrocher · voir le bilan</button></div>
+<div class="log" id="log" aria-live="polite"></div>
+</section>
+</div></main>
+<script>
+{
+const FN='https://kbxansshesgqlhncnofg.supabase.co/functions/v1/youssef';
+const MAX_MIN=15;
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const ETYPES={conjugaison:'Conjugaison',genre:'Genre',accord:'Accord',vocabulaire:'Vocabulaire',ordre_des_mots:'Ordre des mots',article:'Article',preposition:'Préposition',orthographe:'Orthographe',pronom:'Pronom'};
+const LVNAME={1:'Premiers pas',2:'Débutant',3:'Intermédiaire',4:'Avancé',5:'Courant'};
+const LVD={1:'Phrases très courtes, mots déjà appris, Youssef parle lentement.',2:'Phrases simples de la vie quotidienne, présent et passé.',3:'Phrases plus longues, un peu d\'actualité, futur et négation.',4:'Deux phrases à la fois, vocabulaire de presse.',5:'Conversation naturelle, registre presse et diplomatie.'};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const me=LS.get('y_me',{prenom:'Louise',genre:'f',level:1});
+const C={code:LS.get('y_code',''),pc:null,dc:null,mic:null,audio:null,sess:null,t0:0,tick:null,saveT:null};
+
+$('#level').innerHTML=[1,2,3,4,5].map(i=>`<option value="${i}">${i} · ${LVNAME[i]}</option>`).join('');
+$('#prenom').value=me.prenom;$('#genre').value=me.genre;$('#level').value=me.level;$('#lvd').textContent=LVD[me.level];
+$('#level').addEventListener('change',e=>$('#lvd').textContent=LVD[e.target.value]);
+if(C.code)$('#codebox').hidden=true;
+
+function showErr(m){const e=$('#err');e.textContent=m;e.hidden=!m}
+function status(t,sub){$('#st').innerHTML=esc(t)+(sub?`<small>${esc(sub)}</small>`:'')}
+async function call(action,data){
+  const r=await fetch(FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:C.code,action,...data})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error(j.error||('Erreur '+r.status));e.status=r.status;throw e}
+  return j;
+}
+function speak(lines){try{speechSynthesis.cancel();for(const l of lines){if(!l.text)continue;const u=new SpeechSynthesisUtterance(l.text);u.lang=l.lang;u.rate=.85;const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith(l.lang.slice(0,2)));if(v)u.voice=v;speechSynthesis.speak(u)}}catch(e){}}
+
+/* ---------- session ---------- */
+function save(now){clearTimeout(C.saveT);const go=()=>{if(C.sess)call('save',{session:C.sess}).catch(()=>{})};if(now)return go();C.saveT=setTimeout(go,1500)}
+function bilanOf(s){const by={};for(const e of s.errors)(by[e.type]=by[e.type]||[]).push(e);
+  const top=Object.entries(by).sort((a,b)=>b[1].length-a[1].length).slice(0,3).map(([t,l])=>({type:t,label:ETYPES[t]||t,n:l.length,ex:l[l.length-1]}));
+  return {top,words:s.words,nErr:s.errors.length,nMsg:s.turns.filter(t=>t.who==='u'&&t.text).length,minutes:Math.round((Date.now()-C.t0)/60000)}}
+const turn=id=>C.sess.turns.find(t=>t.id===id);
+function hist(){return C.sess.turns.filter(t=>t.text).map(t=>({who:t.who,text:t.text}))}
+
+/* ---------- affichage ---------- */
+function render(){
+  const s=C.sess;if(!s)return;const tr=s.level<=2;
+  $('#log').innerHTML=s.turns.map(t=>{
+    if(t.who==='y'){
+      if(!t.text)return '';
+      const ar=t.ar||t.text;
+      return `<div class="msg y"><span class="ar yar">${esc(ar)}</span>${t.tr?`<div class="ytr">${esc(t.tr)}</div>`:''}${t.fr?(tr?`<div class="yfr">${esc(t.fr)}</div>`:`<details class="yfr"><summary>Traduction</summary>${esc(t.fr)}</details>`):(t.done?'<div class="ytr wait">traduction…</div>':'')}${(t.words||[]).length?`<div class="ynew">Nouveau : ${t.words.map(w=>`<span class="ar">${esc(w.ar)}</span> <i>${esc(w.tr)}</i> — ${esc(w.fr)}`).join(' · ')}</div>`:''}</div>`}
+    let h=`<div class="msg u">${t.text?`<span class="ar">${esc(t.text)}</span>`:'<span class="wait">…</span>'}</div>`;
+    if(t.corr&&t.corr.erreurs.length)h+=`<div class="corr"><div class="ch"><span>✎ Petite correction</span><button class="soft mini" data-corr="${esc(t.id)}" aria-label="Écouter la correction">🔊</button></div>${t.corr.erreurs.map(e=>`<div class="ce">${e.phrase_fautive?`<s class="ar">${esc(e.phrase_fautive)}</s> → `:''}<span class="ar">${esc(e.correction_ar)}</span> <i>${esc(e.correction_translit)}</i><div class="note" style="margin:2px 0 0">${esc(ETYPES[e.type]||e.type)} · ${esc(e.explication_fr)}</div></div>`).join('')}</div>`;
+    else if(t.corr)h+='<div class="corr ok">✓ Parfait</div>';
+    return h}).join('');
+  const last=$('#log').lastElementChild;if(last)last.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+function renderBilan(s){const b=s.bilan;
+  $('#bilan').innerHTML=`<div class="bil"><h2>Bilan de l'appel</h2><p class="note" style="margin:0 0 12px">${b.minutes} min · ${b.nMsg} phrase(s) · ${b.nErr} correction(s) · niveau ${s.level} (${esc(LVNAME[s.level])})</p>
+  <b>Tes erreurs les plus fréquentes</b>${b.top.length?`<ol>${b.top.map(t=>`<li><b>${esc(t.label)}</b> (${t.n}×) — ${t.ex.phrase_fautive?`<s class="ar">${esc(t.ex.phrase_fautive)}</s> → `:''}<span class="ar">${esc(t.ex.correction_ar)}</span> <i>${esc(t.ex.correction_translit)}</i><div class="note">${esc(t.ex.explication_fr)}</div></li>`).join('')}</ol>`:'<p>Aucune erreur, bravo ! 🎉</p>'}
+  <b>Tes nouveaux mots (${b.words.length})</b>${b.words.length?b.words.map(w=>`<div class="w"><span class="ar">${esc(w.ar)}</span><div><b>${esc(w.fr)}</b><div class="note" style="margin:0">${esc(w.tr)}</div></div><button class="soft mini" data-say="${esc(w.ar)}" aria-label="Écouter">▶</button></div>`).join(''):'<p class="note">Aucun mot nouveau cette fois.</p>'}
+  <p class="note" style="margin-top:12px">Ce bilan arrivera aussi dans le mail de demain matin.</p></div><h2 style="margin:0 0 12px;font-size:22px">Nouvel appel</h2>`}
+
+/* ---------- analyses ---------- */
+async function analyzeYoussef(t){
+  try{const r=await call('analyze',{kind:'youssef',text:t.text,level:C.sess.level,prenom:C.sess.prenom});
+    const known=new Set(C.sess.words.map(w=>w.ar));const words=(r.mots_nouveaux||[]).filter(w=>!known.has(w.ar));
+    Object.assign(t,{ar:r.ar,tr:r.translit,fr:r.fr,words});C.sess.words.push(...words)}
+  catch(e){t.fr=t.fr||''}
+  render();save();
+}
+async function analyzeLearner(t){
+  try{const h=hist();const idx=h.findIndex(x=>x.who==='u'&&x.text===t.text);
+    const r=await call('analyze',{kind:'learner',genre:C.sess.genre,text:t.text,history:h.slice(0,idx<0?h.length:idx),level:C.sess.level,prenom:C.sess.prenom});
+    t.corr={erreurs:r.erreurs||[],lecture_fr:r.lecture_fr||'',lecture_ar:r.lecture_ar||''};
+    C.sess.errors.push(...t.corr.erreurs.map(e=>({...e,msg:t.text,at:Date.now()})))}
+  catch(e){}
+  render();save();
+}
+
+/* ---------- temps réel ---------- */
+function onEvent(ev){
+  const s=C.sess;if(!s)return;
+  switch(ev.type){
+    case 'input_audio_buffer.speech_started':status("Je t'écoute…");$('#av').classList.remove('talk');break;
+    case 'input_audio_buffer.committed':if(!turn(ev.item_id))s.turns.push({who:'u',id:ev.item_id,text:''});render();break;
+    case 'conversation.item.input_audio_transcription.completed':{
+      let t=turn(ev.item_id);if(!t){t={who:'u',id:ev.item_id};s.turns.push(t)}
+      t.text=(ev.transcript||'').trim();render();if(t.text)analyzeLearner(t);else{s.turns.splice(s.turns.indexOf(t),1);render()}break}
+    case 'conversation.item.input_audio_transcription.failed':{const t=turn(ev.item_id);if(t){t.text='(inaudible)';render()}break}
+    case 'response.created':status('Youssef parle…');$('#av').classList.add('talk');break;
+    case 'response.output_audio_transcript.delta':case 'response.audio_transcript.delta':{
+      let t=turn(ev.item_id);if(!t){t={who:'y',id:ev.item_id,text:''};s.turns.push(t)}t.text+=ev.delta||'';render();break}
+    case 'response.output_audio_transcript.done':case 'response.audio_transcript.done':{
+      let t=turn(ev.item_id);if(!t){t={who:'y',id:ev.item_id};s.turns.push(t)}t.text=(ev.transcript||t.text||'').trim();t.done=true;render();if(t.text)analyzeYoussef(t);break}
+    case 'output_audio_buffer.stopped':status('À toi !','Réponds quand tu veux, Youssef attend.');$('#av').classList.remove('talk');break;
+    case 'error':showErr('Youssef : '+(ev.error&&ev.error.message||'erreur'));break;
+  }
+}
+async function start(){
+  showErr('');
+  if(!$('#codebox').hidden){C.code=$('#code').value.trim();if(!C.code){showErr("Entre le code d'accès.");return}}
+  Object.assign(me,{prenom:$('#prenom').value.trim()||'Louise',genre:$('#genre').value,level:+$('#level').value});LS.set('y_me',me);
+  $('#go').disabled=true;status('Connexion…','Autorise le micro si ton navigateur le demande.');
+  try{
+    C.mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+    const tk=await call('token',{prenom:me.prenom,genre:me.genre,level:me.level});
+    LS.set('y_code',C.code);$('#codebox').hidden=true;
+    const pc=new RTCPeerConnection();C.pc=pc;
+    C.audio=new Audio();C.audio.autoplay=true;pc.ontrack=e=>{C.audio.srcObject=e.streams[0]};
+    pc.addTrack(C.mic.getAudioTracks()[0],C.mic);
+    const dc=pc.createDataChannel('oai-events');C.dc=dc;
+    dc.onmessage=e=>{try{onEvent(JSON.parse(e.data))}catch(x){}};
+    dc.onopen=()=>dc.send(JSON.stringify({type:'response.create'}));
+    pc.onconnectionstatechange=()=>{if(['failed','disconnected'].includes(pc.connectionState)&&C.sess&&!C.sess.ended){showErr("La connexion a été coupée. Le bilan est enregistré ; tu peux rappeler Youssef.");hang()}};
+    const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+    const r=await fetch('https://api.openai.com/v1/realtime/calls',{method:'POST',body:offer.sdp,headers:{Authorization:'Bearer '+tk.value,'Content-Type':'application/sdp'}});
+    if(!r.ok)throw new Error('OpenAI '+r.status+' : '+(await r.text()).slice(0,200));
+    await pc.setRemoteDescription({type:'answer',sdp:await r.text()});
+    C.sess={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),date:today(),prenom:me.prenom,genre:me.genre,level:me.level,turns:[],errors:[],words:[],ended:false,bilan:null,source:'voix'};
+    C.t0=Date.now();$('#setup').hidden=true;$('#live').hidden=false;$('#bilan').innerHTML='';render();
+    status('Youssef décroche…');
+    C.tick=setInterval(()=>{const m=(Date.now()-C.t0)/60000;$('#timer').textContent=Math.floor(m)+' min '+String(Math.floor((m%1)*60)).padStart(2,'0')+' s';if(m>=MAX_MIN){showErr(`Appel arrêté après ${MAX_MIN} minutes pour garder le coût raisonnable. Tu peux rappeler Youssef.`);hang()}},1000);
+    save(true);
+  }catch(e){
+    cleanup();$('#go').disabled=false;
+    if(e&&e.status===401){C.code='';LS.set('y_code','');$('#codebox').hidden=false;showErr("Code d'accès incorrect.")}
+    else if(e&&e.name==='NotAllowedError')showErr("Le micro a été refusé. Autorise-le dans les réglages du navigateur, puis réessaie.");
+    else showErr("L'appel n'a pas pu démarrer : "+(e&&e.message||e));
+    status('Prêt à t\'appeler','Mets des écouteurs si tu peux.');
+  }
+}
+function cleanup(){
+  clearInterval(C.tick);try{C.dc&&C.dc.close()}catch(e){}try{C.pc&&C.pc.close()}catch(e){}
+  try{C.mic&&C.mic.getTracks().forEach(t=>t.stop())}catch(e){}
+  if(C.audio){C.audio.srcObject=null}C.pc=C.dc=C.mic=null;$('#av').classList.remove('talk');
+}
+function hang(){
+  const s=C.sess;cleanup();if(!s||s.ended)return;
+  s.turns=s.turns.filter(t=>t.text);s.ended=true;s.bilan=bilanOf(s);save(true);
+  renderBilan(s);$('#live').hidden=true;$('#setup').hidden=false;$('#go').disabled=false;$('#mute').textContent='🎙️ Micro ouvert';
+  status('Appel terminé','Bravo ! Voici ton bilan.');scrollTo({top:0,behavior:'smooth'});
+}
+$('#go').addEventListener('click',start);
+$('#hang').addEventListener('click',hang);
+$('#mute').addEventListener('click',()=>{const t=C.mic&&C.mic.getAudioTracks()[0];if(!t)return;t.enabled=!t.enabled;$('#mute').textContent=t.enabled?'🎙️ Micro ouvert':'🔇 Micro coupé'});
+document.addEventListener('click',e=>{
+  const c=e.target.closest('[data-corr]');if(c){const t=turn(c.dataset.corr);if(t&&t.corr)speak([{text:t.corr.lecture_fr,lang:'fr-FR'},{text:t.corr.lecture_ar,lang:'ar-SA'}])}
+  const w=e.target.closest('[data-say]');if(w)speak([{text:w.dataset.say,lang:'ar-SA'}]);
+});
+addEventListener('pagehide',()=>{if(C.sess&&!C.sess.ended){C.sess.ended=true;C.sess.bilan=bilanOf(C.sess);navigator.sendBeacon&&navigator.sendBeacon(FN,new Blob([JSON.stringify({code:C.code,action:'save',session:C.sess})],{type:'text/plain'}))}});
+}
+</script>
+</body>
+</html>
