@@ -119,7 +119,8 @@ async function token(b: any) {
     audio: {
       input: {
         // Pas de « prompt » de transcription : sur un silence ou un bruit, le modèle le recopiait comme si l'apprenante l'avait dit.
-        transcription: { model: "gpt-4o-transcribe" },
+        // Langue forcée en arabe : sinon un « na'am » court était parfois transcrit dans une autre langue (ex. coréen « 네 »).
+        transcription: { model: "gpt-4o-transcribe", language: "ar" },
         noise_reduction: { type: "near_field" },
         turn_detection: { type: "semantic_vad", eagerness: "low" },
       },
@@ -162,9 +163,9 @@ ${hist || "(début)"}
 
 Dernière phrase prononcée par ${prenom} (transcription orale automatique) : ${text}
 
-Corrige cette phrase avec bienveillance. C'est de l'oral transcrit : ne corrige JAMAIS l'orthographe, les voyelles ou la ponctuation ; seulement la grammaire (conjugaison, genre, accord, article, préposition, pronom, ordre des mots) et le vocabulaire. Maximum 2 erreurs, les plus importantes. Une phrase en français, une hésitation ou « je ne comprends pas » n'est pas une erreur. Si la phrase est correcte : aucune erreur.
+Si la transcription ressemble à du français écrit en lettres arabes, ce n'est pas une erreur. Corrige cette phrase avec bienveillance. C'est de l'oral transcrit : ne corrige JAMAIS l'orthographe, les voyelles ou la ponctuation ; seulement la grammaire (conjugaison, genre, accord, article, préposition, pronom, ordre des mots) et le vocabulaire. Maximum 2 erreurs, les plus importantes. Une phrase en français, une hésitation ou « je ne comprends pas » n'est pas une erreur. Si la phrase est correcte : aucune erreur.
 Renvoie UNIQUEMENT ce JSON :
-{"erreurs":[{"phrase_fautive":"le passage fautif","correction_ar":"forme correcte vocalisée","correction_translit":"translittération","type":"${ETYPES.join(" | ")}","explication_fr":"une phrase courte et bienveillante"}],"lecture_fr":"phrase douce en français à lire à voix haute (ex. « Petit détail : on dit plutôt… »), vide si aucune erreur","lecture_ar":"la forme correcte vocalisée, vide si aucune erreur"}`;
+{"translit":"translittération latine simple de la phrase de ${prenom} telle qu'elle a été dite","fr":"traduction française de la phrase de ${prenom}","erreurs":[{"phrase_fautive":"le passage fautif","correction_ar":"forme correcte vocalisée","correction_translit":"translittération","type":"${ETYPES.join(" | ")}","explication_fr":"une phrase courte et bienveillante"}],"lecture_fr":"phrase douce en français à lire à voix haute (ex. « Petit détail : on dit plutôt… »), vide si aucune erreur","lecture_ar":"la forme correcte vocalisée, vide si aucune erreur"}`;
   const req: any = {
     model: TXT_MODEL,
     response_format: { type: "json_object" },
@@ -194,7 +195,7 @@ Renvoie UNIQUEMENT ce JSON :
     correction_translit: s(e.correction_translit, 300),
     explication_fr: s(e.explication_fr, 400),
   }));
-  return { kind, erreurs, lecture_fr: erreurs.length ? s(out.lecture_fr, 400) : "", lecture_ar: erreurs.length ? s(out.lecture_ar, 400) : "" };
+  return { kind, translit: s(out.translit, 1200), fr: s(out.fr, 1200), erreurs, lecture_fr: erreurs.length ? s(out.lecture_fr, 400) : "", lecture_ar: erreurs.length ? s(out.lecture_ar, 400) : "" };
 }
 
 async function save(b: any) {
