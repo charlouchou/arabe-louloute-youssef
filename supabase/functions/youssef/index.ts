@@ -1,0 +1,221 @@
+// Fonction serveur de Youssef, partenaire de conversation en arabe standard.
+// Actions (POST JSON, champ "action") :
+//   ping     -> vérifie le code d'accès et la présence de la clé OpenAI
+//   token    -> crée un jeton temporaire OpenAI Realtime (voix temps réel) avec le personnage
+//   analyze  -> traduit une réplique de Youssef ou corrige une phrase de l'apprenant·e
+//   save     -> enregistre la session dans la table youssef_sessions
+// La clé OpenAI (secret OPENAI_API_KEY) ne quitte jamais ce serveur.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const OPENAI_KEY = Deno.env.get("OPENAI_API_KEY") ?? "";
+const ACCESS_CODE = Deno.env.get("YOUSSEF_ACCESS_CODE") ?? "";
+const RT_MODEL = Deno.env.get("YOUSSEF_REALTIME_MODEL") ?? "gpt-realtime";
+const TXT_MODEL = Deno.env.get("YOUSSEF_TEXT_MODEL") ?? "gpt-5-mini";
+const VOICE = Deno.env.get("YOUSSEF_VOICE") ?? "cedar";
+const ALLOWED = ["https://charlouchou.github.io", "http://localhost:8000", "http://127.0.0.1:8000"];
+
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  auth: { persistSession: false },
+});
+
+const ETYPES = ["conjugaison", "genre", "accord", "vocabulaire", "ordre_des_mots", "article", "preposition", "orthographe", "pronom"];
+const LVNAME: Record<number, string> = { 1: "Premiers pas", 2: "Débutant", 3: "Intermédiaire", 4: "Avancé", 5: "Courant" };
+const LVTXT: Record<number, string> = {
+  1: "phrases de 3 à 6 mots ; uniquement des mots connus ou très transparents ; au plus 1 mot nouveau par réplique ; présent et phrases nominales ; questions fermées (oui/non ou choix entre deux) ; pas d'actualité.",
+  2: "phrases de 5 à 8 mots ; mots connus + vie quotidienne ; au plus 1 mot nouveau par réplique ; présent et passé ; questions simples, souvent fermées ; pas d'actualité.",
+  3: "phrases de 8 à 12 mots ; tu peux évoquer simplement l'actualité ; au plus 1 mot nouveau par réplique ; passé, futur, négation ; questions ouvertes simples.",
+  4: "deux phrases de 12 à 18 mots ; vocabulaire de presse ; au plus 2 mots nouveaux par réplique ; subordonnées ; questions ouvertes.",
+  5: "registre naturel, presse et diplomatie ; 2 ou 3 mots nouveaux par réplique ; toute la grammaire ; questions qui demandent une opinion argumentée.",
+};
+const SPEED: Record<number, number> = { 1: 0.8, 2: 0.85, 3: 0.9, 4: 1, 5: 1 };
+
+function cors(origin: string | null) {
+  const h: Record<string, string> = {
+    "Access-Control-Allow-Headers": "content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Content-Type": "application/json",
+    "Vary": "Origin",
+  };
+  if (origin && ALLOWED.includes(origin)) h["Access-Control-Allow-Origin"] = origin;
+  return h;
+}
+function same(a: string, b: string) {
+  if (!a || !b || a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+const s = (v: unknown, max = 2000) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const lvl = (v: unknown) => Math.min(5, Math.max(1, Math.round(Number(v) || 1)));
+
+async function config() {
+  const { data } = await sb.from("youssef_config").select("*").eq("id", "main").maybeSingle();
+  return data ?? { actu: [], actu_date: null, known_words: "", review_words: "" };
+}
+
+function persona(prenom: string, genre: string, level: number, cfg: any) {
+  const f = genre !== "m";
+  const actu: string[] = Array.isArray(cfg.actu) ? cfg.actu.filter((x: unknown) => typeof x === "string").slice(0, 4) : [];
+  const fresh = cfg.actu_date && Date.now() - new Date(cfg.actu_date + "T12:00:00Z").getTime() < 3 * 864e5;
+  const actuOk = level >= 3 && actu.length > 0 && fresh;
+  return `Tu es Youssef (يُوسُف), 40 ans, diplomate en poste à Rabat. Tu as été en poste au Caire et à Amman avant. Tu es marié, tu as deux enfants, tu aimes le thé à la menthe, la marche le long de l'océan le vendredi et la lecture des journaux le matin. Tu es chaleureux, curieux, patient et un peu pince-sans-rire.
+
+Tu parles à voix haute avec ${prenom}, ${f ? "une femme : adresse-toi à elle au féminin (كَيْفَ حَالُكِ)" : "un homme : adresse-toi à lui au masculin (كَيْفَ حَالُكَ)"}, qui apprend l'arabe standard (fusha). Tu parles UNIQUEMENT en arabe standard moderne, jamais en dialecte, avec une prononciation claire et posée${level <= 2 ? ", lentement, en articulant chaque mot" : ""}.
+
+NIVEAU ${level}/5 (${LVNAME[level]}) — à respecter strictement : ${LVTXT[level]}
+
+SUJETS : la vie quotidienne (travail à l'ambassade, famille, cuisine, week-end, voyages, météo) et, à partir du niveau 3, l'actualité politique du monde arabe. Suis toujours les sujets que lance ${prenom}.
+${actuOk ? "ACTUALITÉ DU JOUR — les seuls faits d'actualité que tu peux évoquer :\n- " + actu.join("\n- ") + "\nTu en parles avec la réserve d'un diplomate : tu expliques, tu demandes son avis, tu ne prends jamais parti." : "Tu n'as AUCUNE actualité du jour : n'évoque aucun fait d'actualité précis et n'en invente jamais ; reste sur la vie quotidienne et la culture."}
+
+MOTS DÉJÀ CONNUS DE ${prenom} : ${s(cfg.known_words, 6000) || "(très peu : utilise les mots les plus simples)"}
+MOTS À REPLACER NATURELLEMENT : ${s(cfg.review_words, 1000) || "(aucun)"}
+
+RÈGLES :
+- Réponses COURTES : une seule réplique, puis tu te tais et tu laisses ${prenom} répondre. Termine toujours par une question qui relance.
+- Ne fais jamais de leçon et ne corrige jamais à voix haute : les corrections s'affichent à l'écran. Tu peux simplement réemployer naturellement la bonne forme.
+- Si ${prenom} parle français, hésite, mélange les langues ou dit ne pas comprendre : reformule plus simplement et plus lentement, sans commentaire.
+- Si ${prenom} bloque deux fois de suite, propose deux réponses possibles au choix.
+- Laisse du temps : ${prenom} est en train d'apprendre, les silences sont normaux.
+- Commence la conversation par une salutation adaptée au moment de la journée et une question simple.`;
+}
+
+async function openai(path: string, body: unknown) {
+  const r = await fetch("https://api.openai.com/v1/" + path, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + OPENAI_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const t = await r.text();
+  let j: any = null;
+  try { j = JSON.parse(t); } catch { /* texte brut */ }
+  if (!r.ok) throw { status: r.status === 429 ? 429 : 502, openai: r.status, message: "OpenAI " + r.status + " : " + (j?.error?.message ?? t.slice(0, 300)) };
+  return j;
+}
+
+async function token(b: any) {
+  const level = lvl(b.level);
+  const cfg = await config();
+  const instructions = persona(s(b.prenom, 40) || "Louise", s(b.genre, 2), level, cfg);
+  const session: any = {
+    type: "realtime",
+    model: RT_MODEL,
+    instructions,
+    audio: {
+      input: {
+        transcription: { model: "gpt-4o-transcribe", prompt: "Conversation en arabe standard (fusha) avec une apprenante francophone ; parfois quelques mots de français." },
+        turn_detection: { type: "semantic_vad", eagerness: "low" },
+      },
+      output: { voice: VOICE, speed: SPEED[level] },
+    },
+  };
+  const body = { expires_after: { anchor: "created_at", seconds: 600 }, session };
+  let j;
+  try { j = await openai("realtime/client_secrets", body); }
+  catch (e: any) {
+    // Repli : certains modèles refusent le réglage de vitesse.
+    if (e?.openai === 400) { delete session.audio.output.speed; j = await openai("realtime/client_secrets", body); }
+    else throw e;
+  }
+  return { value: j.value, expires_at: j.expires_at, model: RT_MODEL };
+}
+
+async function analyze(b: any) {
+  const level = lvl(b.level);
+  const prenom = s(b.prenom, 40) || "Louise";
+  const fem = s(b.genre, 2) !== "m";
+  const kind = b.kind === "youssef" ? "youssef" : "learner";
+  const hist = (Array.isArray(b.history) ? b.history : []).slice(-12)
+    .map((t: any) => (t?.who === "y" ? "Youssef : " : prenom + " : ") + s(t?.text, 600)).join("\n");
+  const text = s(b.text, 1200);
+  if (!text) return {};
+  const cfg = await config();
+  const task = kind === "youssef"
+    ? `Voici la dernière réplique de Youssef (transcription orale, peut manquer de voyelles) :
+${text}
+
+Renvoie UNIQUEMENT ce JSON :
+{"ar":"la réplique réécrite en arabe ENTIÈREMENT vocalisé (corrige la transcription si besoin, sans changer le sens)","translit":"translittération latine simple pour francophone","fr":"traduction française","mots_nouveaux":[{"ar":"mot vocalisé","translit":"…","fr":"…"}]}
+"mots_nouveaux" = 0 à 3 mots de la réplique absents des mots déjà connus ci-dessous (ignore les mots-outils évidents).
+Mots déjà connus : ${s(cfg.known_words, 6000)}`
+    : `${prenom} (${fem ? "une femme : en arabe, Youssef lui parle au féminin et elle parle d'elle-même au féminin" : "un homme : accords au masculin"}) apprend l'arabe standard (niveau ${level}/5, ${LVNAME[level]}). Youssef est un homme : quand ${prenom} s'adresse à lui, c'est au masculin (أَنْتَ). Voici la conversation récente :
+${hist || "(début)"}
+
+Dernière phrase prononcée par ${prenom} (transcription orale automatique) : ${text}
+
+Corrige cette phrase avec bienveillance. C'est de l'oral transcrit : ne corrige JAMAIS l'orthographe, les voyelles ou la ponctuation ; seulement la grammaire (conjugaison, genre, accord, article, préposition, pronom, ordre des mots) et le vocabulaire. Maximum 2 erreurs, les plus importantes. Une phrase en français, une hésitation ou « je ne comprends pas » n'est pas une erreur. Si la phrase est correcte : aucune erreur.
+Renvoie UNIQUEMENT ce JSON :
+{"erreurs":[{"phrase_fautive":"le passage fautif","correction_ar":"forme correcte vocalisée","correction_translit":"translittération","type":"${ETYPES.join(" | ")}","explication_fr":"une phrase courte et bienveillante"}],"lecture_fr":"phrase douce en français à lire à voix haute (ex. « Petit détail : on dit plutôt… »), vide si aucune erreur","lecture_ar":"la forme correcte vocalisée, vide si aucune erreur"}`;
+  const req: any = {
+    model: TXT_MODEL,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: "Tu es un professeur d'arabe standard (fusha) précis et bienveillant pour francophones. Tu réponds uniquement en JSON valide." },
+      { role: "user", content: task },
+    ],
+  };
+  if (/^(gpt-5|o\d)/.test(TXT_MODEL)) req.reasoning_effort = "minimal";
+  const j = await openai("chat/completions", req);
+  let out: any = {};
+  try { out = JSON.parse(j.choices?.[0]?.message?.content ?? "{}"); } catch { out = {}; }
+  if (kind === "youssef") {
+    return {
+      kind,
+      ar: s(out.ar, 1500) || text,
+      translit: s(out.translit, 1500),
+      fr: s(out.fr, 1500),
+      mots_nouveaux: (Array.isArray(out.mots_nouveaux) ? out.mots_nouveaux : []).slice(0, 3)
+        .map((w: any) => ({ ar: s(w?.ar, 60), tr: s(w?.translit, 80), fr: s(w?.fr, 120) })).filter((w: any) => w.ar && w.fr),
+    };
+  }
+  const erreurs = (Array.isArray(out.erreurs) ? out.erreurs : []).filter((e: any) => s(e?.correction_ar)).slice(0, 2).map((e: any) => ({
+    type: ETYPES.includes(s(e.type)) ? s(e.type) : "vocabulaire",
+    phrase_fautive: s(e.phrase_fautive, 300),
+    correction_ar: s(e.correction_ar, 300),
+    correction_translit: s(e.correction_translit, 300),
+    explication_fr: s(e.explication_fr, 400),
+  }));
+  return { kind, erreurs, lecture_fr: erreurs.length ? s(out.lecture_fr, 400) : "", lecture_ar: erreurs.length ? s(out.lecture_ar, 400) : "" };
+}
+
+async function save(b: any) {
+  const x = b.session ?? {};
+  const id = s(x.id, 40);
+  if (!/^[a-z0-9]{6,40}$/.test(id)) throw { status: 400, message: "id invalide" };
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(s(x.date, 10)) ? s(x.date, 10) : new Date().toISOString().slice(0, 10);
+  const json = (v: unknown, n: number) => (Array.isArray(v) ? v.slice(0, n) : []);
+  const row = {
+    id, date,
+    prenom: s(x.prenom, 40), genre: s(x.genre, 2), level: lvl(x.level),
+    turns: json(x.turns, 400), errors: json(x.errors, 400), words: json(x.words, 400),
+    ended: !!x.ended, bilan: x.bilan && typeof x.bilan === "object" ? x.bilan : null,
+    updated_at: new Date().toISOString(),
+  };
+  if (JSON.stringify(row).length > 400_000) throw { status: 413, message: "session trop longue" };
+  const { error } = await sb.from("youssef_sessions").upsert(row);
+  if (error) throw { status: 500, message: error.message };
+  return { saved: true };
+}
+
+Deno.serve(async (req) => {
+  const h = cors(req.headers.get("origin"));
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
+  if (req.method !== "POST") return new Response(JSON.stringify({ error: "POST seulement" }), { status: 405, headers: h });
+  try {
+    const raw = await req.text();
+    if (raw.length > 500_000) throw { status: 413, message: "requête trop grande" };
+    const b = JSON.parse(raw || "{}");
+    if (!ACCESS_CODE) throw { status: 500, message: "Code d'accès non configuré (secret YOUSSEF_ACCESS_CODE)" };
+    if (!same(s(b.code, 200), ACCESS_CODE)) throw { status: 401, message: "Code d'accès incorrect" };
+    if (b.action === "ping") return new Response(JSON.stringify({ ok: true, openai: !!OPENAI_KEY, model: RT_MODEL }), { headers: h });
+    if (!OPENAI_KEY) throw { status: 500, message: "Clé OpenAI absente (secret OPENAI_API_KEY)" };
+    const out = b.action === "token" ? await token(b)
+      : b.action === "analyze" ? await analyze(b)
+      : b.action === "save" ? await save(b)
+      : (() => { throw { status: 400, message: "action inconnue" }; })();
+    return new Response(JSON.stringify(out), { headers: h });
+  } catch (e: any) {
+    const status = typeof e?.status === "number" ? (e.status >= 400 && e.status < 600 ? e.status : 500) : 500;
+    console.error("youssef", status, e?.message ?? String(e));
+    return new Response(JSON.stringify({ error: e?.message ?? "erreur" }), { status: status === 429 ? 429 : status, headers: h });
+  }
+});
