@@ -82,7 +82,7 @@ input,select{font:inherit;font-size:16px;border:1px solid var(--line);background
 <section id="setup">
 <div id="bilan"></div>
 <div class="form">
-<label id="codebox">Code d'accès<input id="code" type="password" autocomplete="current-password" placeholder="Le code donné par Charles"></label>
+<label id="codebox">Code d'accès<input id="code" type="password" autocomplete="current-password" placeholder="Seulement si on te le demande"></label>
 <label>Prénom<input id="prenom" autocomplete="given-name"></label>
 <label>Youssef s'adresse à toi<select id="genre"><option value="f">au féminin</option><option value="m">au masculin</option></select></label>
 <label>Difficulté<select id="level"></select></label>
@@ -113,7 +113,7 @@ const C={code:LS.get('y_code',''),pc:null,dc:null,mic:null,audio:null,sess:null,
 $('#level').innerHTML=[1,2,3,4,5].map(i=>`<option value="${i}">${i} · ${LVNAME[i]}</option>`).join('');
 $('#prenom').value=me.prenom;$('#genre').value=me.genre;$('#level').value=me.level;$('#lvd').textContent=LVD[me.level];
 $('#level').addEventListener('change',e=>$('#lvd').textContent=LVD[e.target.value]);
-if(C.code)$('#codebox').hidden=true;
+$('#codebox').hidden=true;
 
 function showErr(m){const e=$('#err');e.textContent=m;e.hidden=!m}
 function status(t,sub){$('#st').innerHTML=esc(t)+(sub?`<small>${esc(sub)}</small>`:'')}
@@ -191,7 +191,7 @@ function onEvent(ev){
 }
 async function start(){
   showErr('');
-  if(!$('#codebox').hidden){C.code=$('#code').value.trim();if(!C.code){showErr("Entre le code d'accès.");return}}
+  if(!$('#codebox').hidden)C.code=$('#code').value.trim();
   Object.assign(me,{prenom:$('#prenom').value.trim()||'Louise',genre:$('#genre').value,level:+$('#level').value});LS.set('y_me',me);
   $('#go').disabled=true;status('Connexion…','Autorise le micro si ton navigateur le demande.');
   try{
@@ -216,8 +216,9 @@ async function start(){
     save(true);
   }catch(e){
     cleanup();$('#go').disabled=false;
-    if(e&&e.status===401){C.code='';LS.set('y_code','');$('#codebox').hidden=false;showErr("Code d'accès incorrect.")}
+    if(e&&e.status===401){C.code='';LS.set('y_code','');$('#codebox').hidden=false;showErr(C.code?"Code d'accès incorrect.":"Un code d'accès est demandé : entre-le ci-dessous.")}
     else if(e&&e.name==='NotAllowedError')showErr("Le micro a été refusé. Autorise-le dans les réglages du navigateur, puis réessaie.");
+    else if(e&&e.status===429)showErr(e.message);
     else showErr("L'appel n'a pas pu démarrer : "+(e&&e.message||e));
     status('Prêt à t\'appeler','Mets des écouteurs si tu peux.');
   }
