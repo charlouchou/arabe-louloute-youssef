@@ -52,6 +52,8 @@ input,select{font:inherit;font-size:16px;border:1px solid var(--line);background
 .yar{font-size:clamp(24px,3.4vw,30px);line-height:1.75;text-align:right;display:block}
 .ytr{font-style:italic;color:var(--mute);font-size:15px}
 .yfr{font-size:15px;margin-top:4px}.yfr summary{cursor:pointer;color:var(--mute);font-size:14px}
+.utr{font-style:italic;font-size:15px;opacity:.85;margin-top:4px}.ufr{font-size:15px;opacity:.95}
+.hid{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:15px}
 .ynew{font-size:13px;margin-top:8px;padding-top:6px;border-top:1px dashed var(--line);color:var(--mute)}.ynew .ar{font-size:19px;color:var(--ink)}
 .corr{align-self:flex-end;max-width:88%;font-size:14px;background:color-mix(in srgb,var(--saf) 14%,transparent);border:1px solid color-mix(in srgb,var(--saf) 45%,transparent);border-radius:14px;padding:8px 12px}
 .corr.ok{background:transparent;border:0;color:var(--mint);font-weight:600;padding:0 4px}
@@ -134,19 +136,20 @@ const turn=id=>C.sess.turns.find(t=>t.id===id);
 function hist(){return C.sess.turns.filter(t=>t.text).map(t=>({who:t.who,text:t.text}))}
 
 /* ---------- affichage ---------- */
-function render(){
+function render(scroll=true){
   const s=C.sess;if(!s)return;const tr=s.level<=2;
   $('#log').innerHTML=s.turns.map(t=>{
     if(t.who==='y'){
       if(!t.text)return '';
+      if(!t.shown)return `<div class="msg y hid"><span>${t.done?'Youssef a parlé.':'Youssef parle…'}</span><button class="soft mini" data-show="${esc(t.id)}">👁 Voir le texte</button></div>`;
       const ar=t.ar||t.text;
       return `<div class="msg y"><span class="ar yar">${esc(ar)}</span>${t.tr?`<div class="ytr">${esc(t.tr)}</div>`:''}${t.fr?(tr?`<div class="yfr">${esc(t.fr)}</div>`:`<details class="yfr"><summary>Traduction</summary>${esc(t.fr)}</details>`):(t.done?'<div class="ytr wait">traduction…</div>':'')}${(t.words||[]).length?`<div class="ynew">Nouveau : ${t.words.map(w=>`<span class="ar">${esc(w.ar)}</span> <i>${esc(w.tr)}</i> — ${esc(w.fr)}`).join(' · ')}</div>`:''}</div>`}
     const isAr=/[\u0600-\u06FF]/.test(t.text||'');
-    let h=`<div class="msg u">${t.text?`<span dir="auto"${isAr?' class="ar"':''}>${esc(t.text)}</span>`:'<span class="wait">…</span>'}</div>`;
+    let h=`<div class="msg u">${t.text?`<span dir="auto"${isAr?' class="ar"':''}>${esc(t.text)}</span>${t.tr?`<div class="utr">${esc(t.tr)}</div>`:''}${t.fr?`<div class="ufr">${esc(t.fr)}</div>`:''}`:'<span class="wait">…</span>'}</div>`;
     if(t.corr&&t.corr.erreurs.length)h+=`<div class="corr"><div class="ch"><span>✎ Petite correction</span><button class="soft mini" data-corr="${esc(t.id)}" aria-label="Écouter la correction">🔊</button></div>${t.corr.erreurs.map(e=>`<div class="ce">${e.phrase_fautive?`<s class="ar">${esc(e.phrase_fautive)}</s> → `:''}<span class="ar">${esc(e.correction_ar)}</span> <i>${esc(e.correction_translit)}</i><div class="note" style="margin:2px 0 0">${esc(ETYPES[e.type]||e.type)} · ${esc(e.explication_fr)}</div></div>`).join('')}</div>`;
     else if(t.corr&&!t.fr_only)h+='<div class="corr ok">✓ Parfait</div>';
     return h}).join('');
-  const last=$('#log').lastElementChild;if(last)last.scrollIntoView({block:'nearest',behavior:'smooth'});
+  const last=$('#log').lastElementChild;if(scroll&&last)last.scrollIntoView({block:'nearest',behavior:'smooth'});
 }
 function renderBilan(s){const b=s.bilan;
   $('#bilan').innerHTML=`<div class="bil"><h2>Bilan de l'appel</h2><p class="note" style="margin:0 0 12px">${b.minutes} min · ${b.nMsg} phrase(s) · ${b.nErr} correction(s) · niveau ${s.level} (${esc(LVNAME[s.level])})</p>
@@ -166,6 +169,7 @@ async function analyzeLearner(t){
   try{const h=hist();const idx=h.findIndex(x=>x.who==='u'&&x.text===t.text);
     const r=await call('analyze',{kind:'learner',genre:C.sess.genre,text:t.text,history:h.slice(0,idx<0?h.length:idx),level:C.sess.level,prenom:C.sess.prenom});
     t.corr={erreurs:r.erreurs||[],lecture_fr:r.lecture_fr||'',lecture_ar:r.lecture_ar||''};
+    t.tr=r.translit||'';t.fr=r.fr||'';
     C.sess.errors.push(...t.corr.erreurs.map(e=>({...e,msg:t.text,at:Date.now()})))}
   catch(e){}
   render();save();
@@ -245,6 +249,7 @@ $('#hang').addEventListener('click',hang);
 $('#mute').addEventListener('click',()=>{const t=C.mic&&C.mic.getAudioTracks()[0];if(!t)return;t.enabled=!t.enabled;$('#mute').textContent=t.enabled?'🎙️ Micro ouvert':'🔇 Micro coupé'});
 document.addEventListener('click',e=>{
   const c=e.target.closest('[data-corr]');if(c){const t=turn(c.dataset.corr);if(t&&t.corr)speak([{text:t.corr.lecture_fr,lang:'fr-FR'},{text:t.corr.lecture_ar,lang:'ar-SA'}])}
+  const sh=e.target.closest('[data-show]');if(sh){const t=turn(sh.dataset.show);if(t){t.shown=true;render(false)}}
   const w=e.target.closest('[data-say]');if(w)speak([{text:w.dataset.say,lang:'ar-SA'}]);
 });
 addEventListener('pagehide',()=>{if(C.sess&&!C.sess.ended){C.sess.ended=true;C.sess.bilan=bilanOf(C.sess);navigator.sendBeacon&&navigator.sendBeacon(FN,new Blob([JSON.stringify({code:C.code,action:'save',session:C.sess})],{type:'text/plain'}))}});
