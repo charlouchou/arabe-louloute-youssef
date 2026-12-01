@@ -118,7 +118,9 @@ async function token(b: any) {
     instructions,
     audio: {
       input: {
-        transcription: { model: "gpt-4o-transcribe", prompt: "Conversation en arabe standard (fusha) avec une apprenante francophone ; parfois quelques mots de français." },
+        // Pas de « prompt » de transcription : sur un silence ou un bruit, le modèle le recopiait comme si l'apprenante l'avait dit.
+        transcription: { model: "gpt-4o-transcribe" },
+        noise_reduction: { type: "near_field" },
         turn_detection: { type: "semantic_vad", eagerness: "low" },
       },
       output: { voice: VOICE, speed: SPEED[level] },
@@ -129,7 +131,7 @@ async function token(b: any) {
   try { j = await openai("realtime/client_secrets", body); }
   catch (e: any) {
     // Repli : certains modèles refusent le réglage de vitesse.
-    if (e?.openai === 400) { delete session.audio.output.speed; j = await openai("realtime/client_secrets", body); }
+    if (e?.openai === 400) { delete session.audio.output.speed; delete session.audio.input.noise_reduction; j = await openai("realtime/client_secrets", body); }
     else throw e;
   }
   return { value: j.value, expires_at: j.expires_at, model: RT_MODEL };
@@ -144,6 +146,8 @@ async function analyze(b: any) {
     .map((t: any) => (t?.who === "y" ? "Youssef : " : prenom + " : ") + s(t?.text, 600)).join("\n");
   const text = s(b.text, 1200);
   if (!text) return {};
+  // Rien à corriger dans une phrase sans arabe (français, hésitation, bruit) : pas d'appel à OpenAI.
+  if (kind === "learner" && !/[\u0600-\u06FF]/.test(text)) return { kind, erreurs: [], lecture_fr: "", lecture_ar: "" };
   const cfg = await config();
   const task = kind === "youssef"
     ? `Voici la dernière réplique de Youssef (transcription orale, peut manquer de voyelles) :

@@ -141,9 +141,10 @@ function render(){
       if(!t.text)return '';
       const ar=t.ar||t.text;
       return `<div class="msg y"><span class="ar yar">${esc(ar)}</span>${t.tr?`<div class="ytr">${esc(t.tr)}</div>`:''}${t.fr?(tr?`<div class="yfr">${esc(t.fr)}</div>`:`<details class="yfr"><summary>Traduction</summary>${esc(t.fr)}</details>`):(t.done?'<div class="ytr wait">traduction…</div>':'')}${(t.words||[]).length?`<div class="ynew">Nouveau : ${t.words.map(w=>`<span class="ar">${esc(w.ar)}</span> <i>${esc(w.tr)}</i> — ${esc(w.fr)}`).join(' · ')}</div>`:''}</div>`}
-    let h=`<div class="msg u">${t.text?`<span class="ar">${esc(t.text)}</span>`:'<span class="wait">…</span>'}</div>`;
+    const isAr=/[\u0600-\u06FF]/.test(t.text||'');
+    let h=`<div class="msg u">${t.text?`<span dir="auto"${isAr?' class="ar"':''}>${esc(t.text)}</span>`:'<span class="wait">…</span>'}</div>`;
     if(t.corr&&t.corr.erreurs.length)h+=`<div class="corr"><div class="ch"><span>✎ Petite correction</span><button class="soft mini" data-corr="${esc(t.id)}" aria-label="Écouter la correction">🔊</button></div>${t.corr.erreurs.map(e=>`<div class="ce">${e.phrase_fautive?`<s class="ar">${esc(e.phrase_fautive)}</s> → `:''}<span class="ar">${esc(e.correction_ar)}</span> <i>${esc(e.correction_translit)}</i><div class="note" style="margin:2px 0 0">${esc(ETYPES[e.type]||e.type)} · ${esc(e.explication_fr)}</div></div>`).join('')}</div>`;
-    else if(t.corr)h+='<div class="corr ok">✓ Parfait</div>';
+    else if(t.corr&&!t.fr_only)h+='<div class="corr ok">✓ Parfait</div>';
     return h}).join('');
   const last=$('#log').lastElementChild;if(last)last.scrollIntoView({block:'nearest',behavior:'smooth'});
 }
@@ -178,7 +179,10 @@ function onEvent(ev){
     case 'input_audio_buffer.committed':if(!turn(ev.item_id))s.turns.push({who:'u',id:ev.item_id,text:''});render();break;
     case 'conversation.item.input_audio_transcription.completed':{
       let t=turn(ev.item_id);if(!t){t={who:'u',id:ev.item_id};s.turns.push(t)}
-      t.text=(ev.transcript||'').trim();render();if(t.text)analyzeLearner(t);else{s.turns.splice(s.turns.indexOf(t),1);render()}break}
+      t.text=(ev.transcript||'').trim();
+      // Transcriptions fantômes (silence ou bruit) : on les ignore.
+      if(!t.text||/apprenante francophone|Conversation en arabe standard|sous-titres|subtitles/i.test(t.text)){s.turns.splice(s.turns.indexOf(t),1);render();break}
+      render();if(/[\u0600-\u06FF]/.test(t.text))analyzeLearner(t);else{t.corr={erreurs:[],lecture_fr:'',lecture_ar:''};t.fr_only=true;render();save()}break}
     case 'conversation.item.input_audio_transcription.failed':{const t=turn(ev.item_id);if(t){t.text='(inaudible)';render()}break}
     case 'response.created':status('Youssef parle…');$('#av').classList.add('talk');break;
     case 'response.output_audio_transcript.delta':case 'response.audio_transcript.delta':{
