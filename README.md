@@ -15,7 +15,7 @@ Page : **https://charlouchou.github.io/arabe-louloute-youssef/**
 ```
 Navigateur (index.html, GitHub Pages)
   │ 1. demande un jeton  ─────────────►  Supabase Edge Function « youssef »
-  │                                        • vérifie le code d'accès
+  │                                        • vérifie le plafond du jour (et le code d'accès s'il existe)
   │                                        • lit youssef_config (actualité, mots connus)
   │                                        • crée un jeton temporaire OpenAI Realtime (10 min)
   │ 2. voix ⇄ voix en direct (WebRTC) ──►  OpenAI Realtime (gpt-realtime)
@@ -32,7 +32,7 @@ La clé OpenAI reste dans les secrets Supabase : elle n'apparaît ni dans ce dé
 |---|---|
 | `index.html` | Page vocale (aucune dépendance, aucun secret) |
 | `supabase/functions/youssef/index.ts` | Fonction serveur : `ping`, `token`, `analyze`, `save` |
-| `supabase/migrations/*.sql` | Tables `youssef_sessions` et `youssef_config` (RLS fermée, accès via la fonction) |
+| `supabase/migrations/*.sql` | Tables `youssef_sessions`, `youssef_config`, `youssef_usage` (RLS fermée, accès via la fonction) |
 
 Projet Supabase : `louloute-charlou-maroc` (ref `kbxansshesgqlhncnofg`).
 
@@ -41,7 +41,9 @@ Projet Supabase : `louloute-charlou-maroc` (ref `kbxansshesgqlhncnofg`).
 | Secret | Obligatoire | Rôle |
 |---|---|---|
 | `OPENAI_API_KEY` | oui | Clé OpenAI |
-| `YOUSSEF_ACCESS_CODE` | oui | Code tapé une fois sur la page ; protège le crédit OpenAI |
+| `YOUSSEF_ACCESS_CODE` | non | Si présent, la page demande ce code avant d'appeler |
+| `YOUSSEF_MAX_CALLS_PER_DAY` | non | Appels vocaux maximum par jour (défaut 20) |
+| `YOUSSEF_MAX_ANALYZE_PER_DAY` | non | Traductions + corrections maximum par jour (défaut 600) |
 | `YOUSSEF_REALTIME_MODEL` | non | Défaut `gpt-realtime` |
 | `YOUSSEF_TEXT_MODEL` | non | Défaut `gpt-5-mini` (traductions et corrections) |
 | `YOUSSEF_VOICE` | non | Défaut `cedar` |
@@ -59,5 +61,6 @@ La page est servie par GitHub Pages depuis la branche `main` (racine).
 ## Garde-fous
 
 - Appel coupé automatiquement après 15 minutes.
-- Fonction : code d'accès obligatoire, origines autorisées limitées à GitHub Pages et localhost.
+- Pas de mot de passe par défaut : la fonction applique des plafonds quotidiens (table `youssef_usage`, heure de Paris) pour protéger le crédit OpenAI. Un code d'accès peut être ajouté à tout moment avec le secret `YOUSSEF_ACCESS_CODE`.
+- Origines autorisées (CORS) : GitHub Pages et localhost.
 - Pensez à fixer une limite de dépense mensuelle dans les réglages de facturation OpenAI.

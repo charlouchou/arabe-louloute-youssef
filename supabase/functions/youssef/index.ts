@@ -1,6 +1,6 @@
 // Fonction serveur de Youssef, partenaire de conversation en arabe standard.
 // Actions (POST JSON, champ "action") :
-//   ping     -> vérifie le code d'accès et la présence de la clé OpenAI
+//   ping     -> vérifie le code d'accès éventuel et la présence de la clé OpenAI
 //   token    -> crée un jeton temporaire OpenAI Realtime (voix temps réel) avec le personnage
 //   analyze  -> traduit une réplique de Youssef ou corrige une phrase de l'apprenant·e
 //   save     -> enregistre la session dans la table youssef_sessions
@@ -12,6 +12,12 @@ const ACCESS_CODE = Deno.env.get("YOUSSEF_ACCESS_CODE") ?? "";
 const RT_MODEL = Deno.env.get("YOUSSEF_REALTIME_MODEL") ?? "gpt-realtime";
 const TXT_MODEL = Deno.env.get("YOUSSEF_TEXT_MODEL") ?? "gpt-5-mini";
 const VOICE = Deno.env.get("YOUSSEF_VOICE") ?? "cedar";
+// Plafonds quotidiens (heure de Paris) : protègent le crédit OpenAI, la page étant publique sans mot de passe.
+const CAPS: Record<string, number> = {
+  token: Number(Deno.env.get("YOUSSEF_MAX_CALLS_PER_DAY") ?? 20),
+  analyze: Number(Deno.env.get("YOUSSEF_MAX_ANALYZE_PER_DAY") ?? 600),
+  save: 3000,
+};
 const ALLOWED = ["https://charlouchou.github.io", "http://localhost:8000", "http://127.0.0.1:8000"];
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -47,6 +53,16 @@ function same(a: string, b: string) {
 }
 const s = (v: unknown, max = 2000) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const lvl = (v: unknown) => Math.min(5, Math.max(1, Math.round(Number(v) || 1)));
+
+async function bump(action: string) {
+  const { data, error } = await sb.rpc("youssef_bump", { p_action: action });
+  if (error) throw { status: 500, message: "Compteur : " + error.message };
+  if (Number(data) > (CAPS[action] ?? 0)) {
+    throw { status: 429, message: action === "token"
+      ? "Youssef a déjà reçu beaucoup d'appels aujourd'hui. Réessaie demain !"
+      : "Limite du jour atteinte. Réessaie demain !" };
+  }
+}
 
 async function config() {
   const { data } = await sb.from("youssef_config").select("*").eq("id", "main").maybeSingle();
@@ -204,10 +220,11 @@ Deno.serve(async (req) => {
     const raw = await req.text();
     if (raw.length > 500_000) throw { status: 413, message: "requête trop grande" };
     const b = JSON.parse(raw || "{}");
-    if (!ACCESS_CODE) throw { status: 500, message: "Code d'accès non configuré (secret YOUSSEF_ACCESS_CODE)" };
-    if (!same(s(b.code, 200), ACCESS_CODE)) throw { status: 401, message: "Code d'accès incorrect" };
+    // Code d'accès facultatif : exigé seulement si le secret YOUSSEF_ACCESS_CODE existe.
+    if (ACCESS_CODE && !same(s(b.code, 200), ACCESS_CODE)) throw { status: 401, message: "Code d'accès incorrect" };
     if (b.action === "ping") return new Response(JSON.stringify({ ok: true, openai: !!OPENAI_KEY, model: RT_MODEL }), { headers: h });
     if (!OPENAI_KEY) throw { status: 500, message: "Clé OpenAI absente (secret OPENAI_API_KEY)" };
+    if (["token", "analyze", "save"].includes(b.action)) await bump(b.action);
     const out = b.action === "token" ? await token(b)
       : b.action === "analyze" ? await analyze(b)
       : b.action === "save" ? await save(b)
