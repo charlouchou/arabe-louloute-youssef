@@ -66,6 +66,18 @@ input,select{font:inherit;font-size:16px;border:1px solid var(--line);background
 .w .ar{font-size:26px;text-align:right}
 .err{background:color-mix(in srgb,var(--red) 14%,transparent);border:1px solid color-mix(in srgb,var(--red) 45%,transparent);border-radius:12px;padding:10px 14px;margin:0 0 14px}
 [hidden]{display:none!important}
+body.incall .sub{display:none}
+@media(max-width:600px){
+ body.incall header{padding:14px 16px 16px}
+ body.incall h1{font-size:24px;margin:6px 0 0}
+ body.incall .call{margin-top:12px;gap:14px}
+ body.incall .av{width:64px;height:64px;font-size:20px}
+ body.incall .st{font-size:17px}
+ body.incall #live .bar.top{position:fixed;left:0;right:0;bottom:0;z-index:5;margin:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(0,0,0,.12)}
+ body.incall #live .bar.top button{flex:1}
+ body.incall #live .bar.top span{display:none}
+ body.incall main{padding-bottom:110px}
+}
 @media(max-width:600px){.call{gap:16px}.av{width:92px;height:92px;font-size:28px}.msg,.corr{max-width:96%}}
 </style>
 </head>
@@ -94,10 +106,11 @@ input,select{font:inherit;font-size:16px;border:1px solid var(--line);background
 </div>
 </section>
 <section id="live" hidden>
-<div class="bar" style="margin-bottom:16px"><button class="soft" id="mute">🎙️ Micro ouvert</button><span id="timer" class="note" style="margin:0"></span><span style="flex:1"></span><button class="red" id="hang">Raccrocher · voir le bilan</button></div>
+<div class="bar top" style="margin-bottom:16px"><button class="soft" id="mute">🎙️ Micro ouvert</button><span id="timer" class="note" style="margin:0"></span><span style="flex:1"></span><button class="red" id="hang">Raccrocher · voir le bilan</button></div>
 <div class="log" id="log" aria-live="polite"></div>
 </section>
 </div></main>
+<audio id="yaudio" autoplay playsinline></audio>
 <script>
 {
 const FN='https://kbxansshesgqlhncnofg.supabase.co/functions/v1/youssef';
@@ -202,25 +215,31 @@ async function start(){
   if(!$('#codebox').hidden)C.code=$('#code').value.trim();
   Object.assign(me,{prenom:$('#prenom').value.trim()||'Louise',genre:$('#genre').value,level:+$('#level').value});LS.set('y_me',me);
   $('#go').disabled=true;status('Connexion…','Autorise le micro si ton navigateur le demande.');
+  // iOS : la lecture audio doit être « débloquée » pendant le clic, avant toute attente.
+  C.audio=$('#yaudio');try{C.audio.muted=false;const p=C.audio.play();if(p)p.catch(()=>{})}catch(x){}
   try{
-    if(!navigator.mediaDevices||!window.RTCPeerConnection)throw new Error("ce navigateur ne permet pas l'appel vocal. Essaie Chrome, Edge ou Safari à jour");
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.RTCPeerConnection)throw new Error("ce navigateur ne permet pas l'appel vocal. Si tu as ouvert le lien depuis Gmail ou une autre appli, ouvre-le dans Safari ou Chrome (menu ⋯ → Ouvrir dans le navigateur)");
     C.mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
     const tk=await call('token',{prenom:me.prenom,genre:me.genre,level:me.level});
     LS.set('y_code',C.code);$('#codebox').hidden=true;
     const pc=new RTCPeerConnection();C.pc=pc;
-    C.audio=new Audio();C.audio.autoplay=true;pc.ontrack=e=>{C.audio.srcObject=e.streams[0]};
+    pc.ontrack=e=>{C.audio.srcObject=e.streams[0];const p=C.audio.play();if(p)p.catch(()=>status('Touche l\'écran pour entendre Youssef'))};
     pc.addTrack(C.mic.getAudioTracks()[0],C.mic);
     const dc=pc.createDataChannel('oai-events');C.dc=dc;
     dc.onmessage=e=>{try{onEvent(JSON.parse(e.data))}catch(x){}};
     dc.onopen=()=>dc.send(JSON.stringify({type:'response.create'}));
-    pc.onconnectionstatechange=()=>{if(['failed','disconnected'].includes(pc.connectionState)&&C.sess&&!C.sess.ended){showErr("La connexion a été coupée. Le bilan est enregistré ; tu peux rappeler Youssef.");hang()}};
+    pc.onconnectionstatechange=()=>{
+      const st=pc.connectionState;if(!C.sess||C.sess.ended)return;
+      if(st==='disconnected'){status('Connexion instable…','On attend qu\'elle revienne.');clearTimeout(C.dropT);C.dropT=setTimeout(()=>{if(C.pc===pc&&pc.connectionState!=='connected'){showErr("La connexion a été coupée. Le bilan est enregistré ; tu peux rappeler Youssef.");hang()}},10000)}
+      if(st==='connected'){clearTimeout(C.dropT);showErr('')}
+      if(st==='failed'){showErr("La connexion a été coupée. Le bilan est enregistré ; tu peux rappeler Youssef.");hang()}};
     const offer=await pc.createOffer();await pc.setLocalDescription(offer);
     let r;try{r=await fetch('https://api.openai.com/v1/realtime/calls',{method:'POST',body:offer.sdp,headers:{Authorization:'Bearer '+tk.value,'Content-Type':'application/sdp'}})}
     catch(x){throw new Error("OpenAI injoignable ("+x.message+"). Un bloqueur de publicités ou un pare-feu bloque peut-être api.openai.com")}
     if(!r.ok)throw new Error('OpenAI '+r.status+' : '+(await r.text()).slice(0,200));
     await pc.setRemoteDescription({type:'answer',sdp:await r.text()});
     C.sess={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),date:today(),prenom:me.prenom,genre:me.genre,level:me.level,turns:[],errors:[],words:[],ended:false,bilan:null,source:'voix'};
-    C.t0=Date.now();$('#setup').hidden=true;$('#live').hidden=false;$('#bilan').innerHTML='';render();
+    C.t0=Date.now();$('#setup').hidden=true;$('#live').hidden=false;document.body.classList.add('incall');$('#bilan').innerHTML='';render();
     status('Youssef décroche…');
     C.tick=setInterval(()=>{const m=(Date.now()-C.t0)/60000;$('#timer').textContent=Math.floor(m)+' min '+String(Math.floor((m%1)*60)).padStart(2,'0')+' s';if(m>=MAX_MIN){showErr(`Appel arrêté après ${MAX_MIN} minutes pour garder le coût raisonnable. Tu peux rappeler Youssef.`);hang()}},1000);
     save(true);
@@ -236,7 +255,7 @@ async function start(){
 function cleanup(){
   clearInterval(C.tick);try{C.dc&&C.dc.close()}catch(e){}try{C.pc&&C.pc.close()}catch(e){}
   try{C.mic&&C.mic.getTracks().forEach(t=>t.stop())}catch(e){}
-  if(C.audio){C.audio.srcObject=null}C.pc=C.dc=C.mic=null;$('#av').classList.remove('talk');
+  clearTimeout(C.dropT);if(C.audio){try{C.audio.pause()}catch(e){}C.audio.srcObject=null}C.pc=C.dc=C.mic=null;$('#av').classList.remove('talk');document.body.classList.remove('incall');
 }
 function hang(){
   const s=C.sess;cleanup();if(!s||s.ended)return;
@@ -248,6 +267,7 @@ $('#go').addEventListener('click',start);
 $('#hang').addEventListener('click',hang);
 $('#mute').addEventListener('click',()=>{const t=C.mic&&C.mic.getAudioTracks()[0];if(!t)return;t.enabled=!t.enabled;$('#mute').textContent=t.enabled?'🎙️ Micro ouvert':'🔇 Micro coupé'});
 document.addEventListener('click',e=>{
+  if(C.audio&&C.audio.srcObject&&C.audio.paused){const p=C.audio.play();if(p)p.catch(()=>{})}
   const c=e.target.closest('[data-corr]');if(c){const t=turn(c.dataset.corr);if(t&&t.corr)speak([{text:t.corr.lecture_fr,lang:'fr-FR'},{text:t.corr.lecture_ar,lang:'ar-SA'}])}
   const sh=e.target.closest('[data-show]');if(sh){const t=turn(sh.dataset.show);if(t){t.shown=true;render(false)}}
   const w=e.target.closest('[data-say]');if(w)speak([{text:w.dataset.say,lang:'ar-SA'}]);
