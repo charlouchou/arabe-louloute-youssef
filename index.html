@@ -246,7 +246,9 @@ async function start(){
   }catch(e){
     cleanup();$('#go').disabled=false;
     if(e&&e.status===401){C.code='';LS.set('y_code','');$('#codebox').hidden=false;showErr(C.code?"Code d'accès incorrect.":"Un code d'accès est demandé : entre-le ci-dessous.")}
-    else if(e&&e.name==='NotAllowedError')showErr("Le micro a été refusé. Autorise-le dans les réglages du navigateur, puis réessaie.");
+    else if(e&&e.name==='NotAllowedError'){
+      const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+      showErr(ios?"Le micro est bloqué. Sur iPhone : 1) Réglages → le nom de ton navigateur (Safari, Chrome, Brave…) → Micro : activé. 2) Dans Safari, touche « aA » dans la barre d'adresse → Réglages du site web → Micro : Autoriser. Puis recharge la page.":"Le micro a été refusé. Clique sur le cadenas à gauche de l'adresse, autorise le micro, puis recharge la page.")}
     else if(e&&e.status===429)showErr(e.message);
     else showErr("L'appel n'a pas pu démarrer : "+(e&&e.message||e));
     status('Prêt à t\'appeler','Mets des écouteurs si tu peux.');
