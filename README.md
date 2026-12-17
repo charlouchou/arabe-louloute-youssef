@@ -44,8 +44,8 @@ Projet Supabase : `louloute-charlou-maroc` (ref `kbxansshesgqlhncnofg`).
 | `YOUSSEF_ACCESS_CODE` | non | Si présent, la page demande ce code avant d'appeler |
 | `YOUSSEF_MAX_CALLS_PER_DAY` | non | Appels vocaux maximum par jour (défaut 20) |
 | `YOUSSEF_MAX_ANALYZE_PER_DAY` | non | Traductions + corrections maximum par jour (défaut 600) |
-| `YOUSSEF_REALTIME_MODEL` | non | Défaut `gpt-realtime` |
-| `YOUSSEF_TEXT_MODEL` | non | Défaut `gpt-5-mini` (traductions et corrections) |
+| `YOUSSEF_REALTIME_MODEL` | non | Force un modèle vocal (sinon : le premier disponible parmi gpt-realtime-2.1, gpt-realtime-2, gpt-realtime) |
+| `YOUSSEF_TEXT_MODEL` | non | Force le modèle des traductions et corrections (sinon : le premier disponible d'une liste, voir le code) |
 | `YOUSSEF_VOICE` | non | Défaut `cedar` |
 
 ## Déployer

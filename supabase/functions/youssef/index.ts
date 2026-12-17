@@ -9,8 +9,11 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const OPENAI_KEY = Deno.env.get("OPENAI_API_KEY") ?? "";
 const ACCESS_CODE = Deno.env.get("YOUSSEF_ACCESS_CODE") ?? "";
-const RT_MODEL = Deno.env.get("YOUSSEF_REALTIME_MODEL") ?? "gpt-realtime";
-const TXT_MODEL = Deno.env.get("YOUSSEF_TEXT_MODEL") ?? "gpt-5-mini";
+// Modèles : OpenAI en retire régulièrement (gpt-5-mini a été retiré le 11 déc. 2026).
+// La fonction prend le premier de chaque liste réellement disponible sur le compte (GET /v1/models).
+// Un secret YOUSSEF_REALTIME_MODEL / YOUSSEF_TEXT_MODEL passe toujours en premier.
+const RT_CANDIDATES = [Deno.env.get("YOUSSEF_REALTIME_MODEL"), "gpt-realtime-2.1", "gpt-realtime-2", "gpt-realtime"].filter(Boolean) as string[];
+const TXT_CANDIDATES = [Deno.env.get("YOUSSEF_TEXT_MODEL"), "gpt-5.6-terra", "gpt-6.1-terra", "gpt-5.4-mini", "gpt-5.2-mini", "gpt-4.1-mini", "gpt-5.4-nano"].filter(Boolean) as string[];
 const VOICE = Deno.env.get("YOUSSEF_VOICE") ?? "cedar";
 // Plafonds quotidiens (heure de Paris) : protègent le crédit OpenAI, la page étant publique sans mot de passe.
 const CAPS: Record<string, number> = {
@@ -64,6 +67,18 @@ async function bump(action: string) {
   }
 }
 
+let available: Set<string> | null = null;
+async function pick(candidates: string[]) {
+  if (!available) {
+    try {
+      const r = await fetch("https://api.openai.com/v1/models", { headers: { Authorization: "Bearer " + OPENAI_KEY } });
+      const j = await r.json();
+      if (r.ok && Array.isArray(j?.data)) available = new Set(j.data.map((m: any) => m.id));
+    } catch { /* liste indisponible : on garde l'ordre des candidats */ }
+  }
+  return candidates.find((m) => !available || available.has(m)) ?? candidates[0];
+}
+
 async function config() {
   const { data } = await sb.from("youssef_config").select("*").eq("id", "main").maybeSingle();
   return data ?? { actu: [], actu_date: null, known_words: "", review_words: "" };
@@ -112,6 +127,7 @@ async function token(b: any) {
   const level = lvl(b.level);
   const cfg = await config();
   const instructions = persona(s(b.prenom, 40) || "Louise", s(b.genre, 2), level, cfg);
+  const RT_MODEL = await pick(RT_CANDIDATES);
   const session: any = {
     type: "realtime",
     model: RT_MODEL,
@@ -166,6 +182,7 @@ Dernière phrase prononcée par ${prenom} (transcription orale automatique) : ${
 Si la transcription ressemble à du français écrit en lettres arabes, ce n'est pas une erreur. Corrige cette phrase avec bienveillance. C'est de l'oral transcrit : ne corrige JAMAIS l'orthographe, les voyelles ou la ponctuation ; seulement la grammaire (conjugaison, genre, accord, article, préposition, pronom, ordre des mots) et le vocabulaire. Maximum 2 erreurs, les plus importantes. Une phrase en français, une hésitation ou « je ne comprends pas » n'est pas une erreur. Si la phrase est correcte : aucune erreur.
 Renvoie UNIQUEMENT ce JSON :
 {"translit":"translittération latine simple de la phrase de ${prenom} telle qu'elle a été dite","fr":"traduction française de la phrase de ${prenom}","erreurs":[{"phrase_fautive":"le passage fautif","correction_ar":"forme correcte vocalisée","correction_translit":"translittération","type":"${ETYPES.join(" | ")}","explication_fr":"une phrase courte et bienveillante"}],"lecture_fr":"phrase douce en français à lire à voix haute (ex. « Petit détail : on dit plutôt… »), vide si aucune erreur","lecture_ar":"la forme correcte vocalisée, vide si aucune erreur"}`;
+  const TXT_MODEL = await pick(TXT_CANDIDATES);
   const req: any = {
     model: TXT_MODEL,
     response_format: { type: "json_object" },
@@ -174,8 +191,15 @@ Renvoie UNIQUEMENT ce JSON :
       { role: "user", content: task },
     ],
   };
-  if (/^(gpt-5|o\d)/.test(TXT_MODEL)) req.reasoning_effort = "minimal";
-  const j = await openai("chat/completions", req);
+  if (/^(gpt-5|o\d)/.test(TXT_MODEL)) req.reasoning_effort = /^gpt-5-/.test(TXT_MODEL) ? "minimal" : "low";
+  let j;
+  try { j = await openai("chat/completions", req); }
+  catch (e: any) {
+    // Repli : réglage de raisonnement refusé par le modèle, ou modèle retiré entre-temps.
+    if (e?.openai === 400 && req.reasoning_effort) { delete req.reasoning_effort; j = await openai("chat/completions", req); }
+    else if (e?.openai === 404) { available = null; req.model = await pick(TXT_CANDIDATES.filter((m) => m !== TXT_MODEL)); delete req.reasoning_effort; j = await openai("chat/completions", req); }
+    else throw e;
+  }
   let out: any = {};
   try { out = JSON.parse(j.choices?.[0]?.message?.content ?? "{}"); } catch { out = {}; }
   if (kind === "youssef") {
@@ -227,7 +251,7 @@ Deno.serve(async (req) => {
     const b = JSON.parse(raw || "{}");
     // Code d'accès facultatif : exigé seulement si le secret YOUSSEF_ACCESS_CODE existe.
     if (ACCESS_CODE && !same(s(b.code, 200), ACCESS_CODE)) throw { status: 401, message: "Code d'accès incorrect" };
-    if (b.action === "ping") return new Response(JSON.stringify({ ok: true, openai: !!OPENAI_KEY, model: RT_MODEL }), { headers: h });
+    if (b.action === "ping") return new Response(JSON.stringify({ ok: true, openai: !!OPENAI_KEY, realtime: await pick(RT_CANDIDATES), text: await pick(TXT_CANDIDATES) }), { headers: h });
     if (!OPENAI_KEY) throw { status: 500, message: "Clé OpenAI absente (secret OPENAI_API_KEY)" };
     if (["token", "analyze", "save"].includes(b.action)) await bump(b.action);
     const out = b.action === "token" ? await token(b)
