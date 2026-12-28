@@ -63,7 +63,7 @@ La page est servie par GitHub Pages depuis la branche `main` (racine).
 
 ## Garde-fous
 
-- Appel coupé automatiquement après 15 minutes.
+- Appel coupé automatiquement après 30 minutes.
 - Pas de mot de passe par défaut : la fonction applique des plafonds quotidiens (table `youssef_usage`, heure de Paris) pour protéger le crédit OpenAI. Un code d'accès peut être ajouté à tout moment avec le secret `YOUSSEF_ACCESS_CODE`.
 - Origines autorisées (CORS) : GitHub Pages et localhost.
 - Pensez à fixer une limite de dépense mensuelle dans les réglages de facturation OpenAI.
