@@ -209,6 +209,9 @@ async function relire(c){const el=$('#relire');el.innerHTML='<p class="note">Cha
   catch(e){el.innerHTML=`<p class="note">Impossible de charger cette conversation : ${esc(e.message)}</p>`}}
 $('#convs').addEventListener('click',e=>{const b=e.target.closest('[data-conv]');if(b)relire(LS.get('y_convs',[])[+b.dataset.conv])});
 renderConvs();
+// Lien privé reçu par mail : #ecoute=<appel>.<clé>
+function lienPrive(){const m=location.hash.match(/^#ecoute=([a-z0-9]{6,40})\.([0-9a-f-]{36})$/);if(m&&!document.body.classList.contains('incall'))relire({id:m[1],cle:m[2]})}
+addEventListener('hashchange',lienPrive);lienPrive();
 $('#rec').checked=LS.get('y_rec',true);$('#rec').addEventListener('change',e=>LS.set('y_rec',e.target.checked));
 
 /* ---------- avis ---------- */
