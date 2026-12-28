@@ -59,6 +59,7 @@ input,select{font:inherit;font-size:16px;border:1px solid var(--line);background
 .corr.ok{background:transparent;border:0;color:var(--mint);font-weight:600;padding:0 4px}
 .corr .ar{font-size:21px}.corr s{opacity:.7}.corr .ce+.ce{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
 .corr .ch{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600;margin-bottom:4px}
+.src{align-self:flex-start;font-size:14px;color:var(--mute);padding:0 4px;overflow-wrap:anywhere}.src a{color:inherit}
 .wait{opacity:.7;font-style:italic}
 .bil{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px 22px;margin-bottom:24px}
 .bil h2{margin:0 0 6px;font-size:26px}.bil ol{padding-inline-start:22px}.bil li{margin-bottom:8px}.bil .ar{font-size:21px}
@@ -152,6 +153,7 @@ function hist(){return C.sess.turns.filter(t=>t.text).map(t=>({who:t.who,text:t.
 function render(scroll=true){
   const s=C.sess;if(!s)return;const tr=s.level<=2;
   $('#log').innerHTML=s.turns.map(t=>{
+    if(t.who==='s')return `<div class="src">📰 ${!t.done?'Youssef cherche dans la presse…':t.sources.length?'Sources : '+t.sources.map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.titre)}</a>`).join(' · '):'Recherche sans source trouvée.'}</div>`;
     if(t.who==='y'){
       if(!t.text)return '';
       if(!t.shown)return `<div class="msg y hid"><span>${t.done?'Youssef a parlé.':'Youssef parle…'}</span><button class="soft mini" data-show="${esc(t.id)}">👁 Voir le texte</button></div>`;
@@ -188,6 +190,27 @@ async function analyzeLearner(t){
   render();save();
 }
 
+/* ---------- recherche dans la presse ---------- */
+// Youssef demande une recherche : on l'exécute côté serveur, puis on lui rend le résultat et il reprend la parole.
+function send(o){if(C.dc&&C.dc.readyState==='open')C.dc.send(JSON.stringify(o))}
+function resume(){if(C.pending&&!C.talking&&!C.searching){C.pending=false;send({type:'response.create'})}}
+async function searchNews(calls){
+  const sess=C.sess;C.searching=true;status('Youssef lit la presse…','Quelques secondes.');
+  await Promise.all(calls.map(async c=>{
+    const t={who:'s',id:c.call_id,text:'',done:false,sources:[]};sess.turns.push(t);render();
+    let out;
+    try{
+      const q=JSON.parse(c.arguments||'{}').recherche;
+      const r=await Promise.race([call('search',{query:q}),new Promise((_,no)=>setTimeout(()=>no(new Error('trop long')),20000))]);
+      t.sources=(r.sources||[]).filter(x=>/^https:\/\//.test(x.url));out={resultat:r.texte||'Aucun résultat.'};
+    }catch(e){out={erreur:"Recherche impossible pour l'instant. Dis-le simplement et n'invente rien."}}
+    t.done=true;if(C.sess!==sess||sess.ended)return;
+    render();send({type:'conversation.item.create',item:{type:'function_call_output',call_id:c.call_id,output:JSON.stringify(out)}});
+  }));
+  if(C.sess!==sess||sess.ended)return;
+  C.searching=false;C.pending=true;resume();
+}
+
 /* ---------- temps réel ---------- */
 function onEvent(ev){
   const s=C.sess;if(!s)return;
@@ -201,12 +224,15 @@ function onEvent(ev){
       if(!t.text||/apprenante francophone|Conversation en arabe standard|sous-titres|subtitles/i.test(t.text)){s.turns.splice(s.turns.indexOf(t),1);render();break}
       render();if(/[\u0600-\u06FF]/.test(t.text))analyzeLearner(t);else{t.corr={erreurs:[],lecture_fr:'',lecture_ar:''};t.fr_only=true;render();save()}break}
     case 'conversation.item.input_audio_transcription.failed':{const t=turn(ev.item_id);if(t){t.text='(inaudible)';render()}break}
-    case 'response.created':status('Youssef parle…');$('#av').classList.add('talk');break;
+    case 'response.created':C.talking=true;C.pending=false;status('Youssef parle…');$('#av').classList.add('talk');break;
     case 'response.output_audio_transcript.delta':case 'response.audio_transcript.delta':{
       let t=turn(ev.item_id);if(!t){t={who:'y',id:ev.item_id,text:''};s.turns.push(t)}t.text+=ev.delta||'';render();break}
     case 'response.output_audio_transcript.done':case 'response.audio_transcript.done':{
       let t=turn(ev.item_id);if(!t){t={who:'y',id:ev.item_id};s.turns.push(t)}t.text=(ev.transcript||t.text||'').trim();t.done=true;render();if(t.text)analyzeYoussef(t);break}
-    case 'output_audio_buffer.stopped':status('À toi !','Réponds quand tu veux, Youssef attend.');$('#av').classList.remove('talk');break;
+    case 'response.done':{C.talking=false;
+      const calls=((ev.response&&ev.response.output)||[]).filter(o=>o.type==='function_call'&&o.name==='chercher_actualite'&&o.status!=='incomplete');
+      if(calls.length)searchNews(calls);else resume();break}
+    case 'output_audio_buffer.stopped':if(C.searching){$('#av').classList.remove('talk');break}status('À toi !','Réponds quand tu veux, Youssef attend.');$('#av').classList.remove('talk');break;
     case 'error':showErr('Youssef : '+(ev.error&&ev.error.message||'erreur'));break;
   }
 }
@@ -239,6 +265,7 @@ async function start(){
     if(!r.ok)throw new Error('OpenAI '+r.status+' : '+(await r.text()).slice(0,200));
     await pc.setRemoteDescription({type:'answer',sdp:await r.text()});
     C.sess={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),date:today(),prenom:me.prenom,genre:me.genre,level:me.level,turns:[],errors:[],words:[],ended:false,bilan:null,source:'voix'};
+    C.searching=C.pending=C.talking=false;
     C.t0=Date.now();$('#setup').hidden=true;$('#live').hidden=false;document.body.classList.add('incall');$('#bilan').innerHTML='';render();
     status('Youssef décroche…');
     C.tick=setInterval(()=>{const m=(Date.now()-C.t0)/60000;$('#timer').textContent=Math.floor(m)+' min '+String(Math.floor((m%1)*60)).padStart(2,'0')+' s';if(m>=MAX_MIN){showErr(`Appel arrêté après ${MAX_MIN} minutes pour garder le coût raisonnable. Tu peux rappeler Youssef.`);hang()}},1000);
