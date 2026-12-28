@@ -33,6 +33,7 @@ La clé OpenAI reste dans les secrets Supabase : elle n'apparaît ni dans ce dé
 |---|---|
 | `index.html` | Page vocale (aucune dépendance, aucun secret) |
 | `supabase/functions/youssef/index.ts` | Fonction serveur : `ping`, `token`, `analyze`, `search`, `save` |
+| `supabase/functions/youssef-memoire/index.ts` | Avis sans compte et réécoute phrase par phrase : `avis`, `ouvrir`, `son`, `relire` |
 | `supabase/migrations/*.sql` | Tables `youssef_sessions`, `youssef_config`, `youssef_usage` (RLS fermée, accès via la fonction) |
 
 Projet Supabase : `louloute-charlou-maroc` (ref `kbxansshesgqlhncnofg`).
@@ -57,6 +58,7 @@ Projet Supabase : `louloute-charlou-maroc` (ref `kbxansshesgqlhncnofg`).
 supabase link --project-ref kbxansshesgqlhncnofg
 supabase db push
 supabase functions deploy youssef --no-verify-jwt
+supabase functions deploy youssef-memoire --no-verify-jwt
 ```
 
 La page est servie par GitHub Pages depuis la branche `main` (racine).
@@ -67,3 +69,5 @@ La page est servie par GitHub Pages depuis la branche `main` (racine).
 - Pas de mot de passe par défaut : la fonction applique des plafonds quotidiens (table `youssef_usage`, heure de Paris) pour protéger le crédit OpenAI. Un code d'accès peut être ajouté à tout moment avec le secret `YOUSSEF_ACCESS_CODE`.
 - Origines autorisées (CORS) : GitHub Pages et localhost.
 - Pensez à fixer une limite de dépense mensuelle dans les réglages de facturation OpenAI.
+- Sons des appels : espace privé `youssef-audio`, lisible seulement avec la clé secrète de l'appel (gardée sur l'appareil) ; les sons de plus de 30 jours sont effacés au démarrage d'un appel suivant.
+- Avis : table `youssef_feedback`, lue chaque matin par la tâche « Feedback Louloute ». Tout changement de code passe par l'accord de Charles.

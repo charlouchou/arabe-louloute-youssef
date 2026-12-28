@@ -66,6 +66,13 @@ input,select{font:inherit;font-size:16px;border:1px solid var(--line);background
 .w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .w .ar{font-size:26px;text-align:right}
 .err{background:color-mix(in srgb,var(--red) 14%,transparent);border:1px solid color-mix(in srgb,var(--red) 45%,transparent);border-radius:12px;padding:10px 14px;margin:0 0 14px}
+.tr1{padding:12px 0;border-top:1px solid var(--line)}.tr1 .lab{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--mute)}
+.tr1 .ar.g{display:block;text-align:right;font-size:24px;line-height:1.7}.tr1 .corr{max-width:none;margin-top:6px}.bil summary{cursor:pointer;font-weight:600}
+.conv{display:flex;flex-direction:column;gap:8px;align-items:stretch}.conv button{justify-content:flex-start;text-align:start;font-weight:400}
+textarea{font:inherit;font-size:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:10px 12px;width:100%;min-height:120px;resize:vertical}
+textarea:focus-visible{outline:3px solid var(--saf);outline-offset:2px}
+.bloc{margin-top:44px;padding-top:24px;border-top:1px solid var(--line)}.bloc h2{margin:0 0 6px;font-size:24px}
+.form label.chk{flex-direction:row;align-items:center;gap:10px;font-weight:400;font-size:15px}.chk input{width:22px;min-height:22px;flex:none}
 [hidden]{display:none!important}
 body.incall .sub{display:none}
 @media(max-width:600px){
@@ -103,8 +110,14 @@ body.incall .sub{display:none}
 <label>Difficulté<select id="level"></select></label>
 <p class="note" id="lvd" style="margin-top:-8px"></p>
 <div><button class="big" id="go">📞 Appeler Youssef</button></div>
-<p class="note">Le micro sert seulement pendant l'appel. La conversation est enregistrée pour le bilan du mail du lendemain matin.</p>
+<label class="chk"><input type="checkbox" id="rec" checked> Enregistrer le son, pour réécouter chaque phrase</label>
+<p class="note">Le micro sert seulement pendant l'appel. Le texte de la conversation est enregistré pour le bilan. Si la case est cochée, ta voix et celle de Youssef le sont aussi : le son est privé et programmé pour être effacé après 30 jours.</p>
 </div>
+<div class="bloc" id="conversations"><h2>Réécouter mes conversations</h2><p class="note" style="margin:0 0 12px">Tes appels passés sur cet appareil, disponibles dès que tu raccroches.</p><div class="conv" id="convs"></div><div id="relire"></div></div>
+<div class="bloc" id="avis"><h2>Donner mon avis</h2><p class="note" style="margin:0 0 12px">Un bug, une idée, une correction bizarre ? Pas besoin de compte. Ton message est lu chaque matin.</p>
+<form class="form" id="fb"><label>Ça concerne<select id="fbcat"><option value="youssef">Youssef</option><option value="appel">L'appel (son, micro, durée)</option><option value="corrections">Les corrections et le bilan</option><option value="mots">Les mots du jour</option><option value="histoires">Les histoires</option><option value="cartes">Les cartes</option><option value="mail">Le mail du matin</option><option value="autre">Autre chose</option></select></label>
+<label>Ton message<textarea id="fbtxt" maxlength="4000" required></textarea></label>
+<div class="bar"><button id="fbgo">Envoyer</button><span class="note" id="fbmsg" role="status" style="margin:0"></span></div></form></div>
 </section>
 <section id="live" hidden>
 <div class="bar top" style="margin-bottom:16px"><button class="soft" id="mute">🎙️ Micro ouvert</button><span id="timer" class="note" style="margin:0"></span><span style="flex:1"></span><button class="red" id="hang">Raccrocher · voir le bilan</button></div>
@@ -115,6 +128,7 @@ body.incall .sub{display:none}
 <script>
 {
 const FN='https://kbxansshesgqlhncnofg.supabase.co/functions/v1/youssef';
+const MEM='https://kbxansshesgqlhncnofg.supabase.co/functions/v1/youssef-memoire';
 const MAX_MIN=30;
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -149,6 +163,61 @@ function bilanOf(s){const by={};for(const e of s.errors)(by[e.type]=by[e.type]||
 const turn=id=>C.sess.turns.find(t=>t.id===id);
 function hist(){return C.sess.turns.filter(t=>t.text).map(t=>({who:t.who,text:t.text}))}
 
+/* ---------- mémoire : son de chaque phrase ---------- */
+// Tout est facultatif : si l'enregistrement échoue, l'appel continue normalement.
+async function mem(action,data){
+  const r=await fetch(MEM,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...data})});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Erreur '+r.status));return j}
+const MIME=window.MediaRecorder?['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(m=>MediaRecorder.isTypeSupported(m)):null;
+function recInit(){ // pendant le clic, sinon iOS refuse
+  C.rec=null;if(!MIME||!$('#rec').checked)return;
+  try{const A=window.AudioContext||window.webkitAudioContext;const ctx=new A();ctx.resume&&ctx.resume().catch(()=>{});C.rec={ctx,out:{},cur:{},blobs:{},item:{},sent:new Set(),urls:{}}}catch(e){}}
+// Un léger retard permet de garder le début de la phrase, dont on est prévenu un peu après.
+function recAdd(who,stream,delay){const R=C.rec;if(!R)return;
+  try{const d=R.ctx.createDelay(2);d.delayTime.value=delay;const o=R.ctx.createMediaStreamDestination();R.ctx.createMediaStreamSource(stream).connect(d).connect(o);R.out[who]={stream:o.stream,delay}}catch(e){}}
+function recStart(who,key){const R=C.rec;if(!R||!R.out[who]||!key)return;
+  try{recStop(who,true);const sess=C.sess,m=new MediaRecorder(R.out[who].stream,{mimeType:MIME,audioBitsPerSecond:32000}),parts=[];
+    m.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
+    m.onstop=()=>{clearTimeout(m.max);if(parts.length)R.blobs[key]=new Blob(parts,{type:MIME.split(';')[0]});recFlush(R,sess)};
+    m.start();m.max=setTimeout(()=>{if(m.state!=='inactive')m.stop()},75000);R.cur[who]=m}catch(e){}}
+function recStop(who,now){const R=C.rec;const m=R&&R.cur[who];if(!m)return;R.cur[who]=null;
+  const stop=()=>{try{if(m.state!=='inactive')m.stop()}catch(e){}};if(now)stop();else setTimeout(stop,R.out[who].delay*1000+150)}
+function recFlush(R,sess){ // on n'envoie que les phrases vraiment transcrites
+  if(!sess)return;
+  for(const key of Object.keys(R.blobs)){const id=R.item[key]||key;const t=sess.turns.find(x=>x.id===id);
+    if(R.sent.has(id)||!t||!t.text)continue;R.sent.add(id);const blob=R.blobs[key];R.urls[id]=URL.createObjectURL(blob);
+    const f=new FileReader();f.onload=()=>{R.ready.then(()=>mem('son',{id:sess.id,cle:R.cle,phrase:id,mime:blob.type,son:String(f.result).split(',')[1]})).catch(()=>{})};f.readAsDataURL(blob)}
+  if(sess.ended&&C.sess===sess)renderBilan(sess)}
+function recOpen(sess){const cle=crypto.randomUUID();const R=C.rec;const p=mem('ouvrir',{id:sess.id,cle});p.catch(()=>{});
+  if(R){R.cle=cle;R.ready=p}
+  p.then(()=>{LS.set('y_convs',[{id:sess.id,cle,at:Date.now(),level:sess.level},...LS.get('y_convs',[])].slice(0,60))}).catch(()=>{})}
+function recEnd(){const R=C.rec;if(!R)return;recStop('u',true);recStop('y',true);setTimeout(()=>R.ctx.close().catch(()=>{}),2000)}
+
+/* ---------- transcription et réécoute ---------- */
+const P={el:new Audio(),sons:{}};
+function play(id,text){speechSynthesis&&speechSynthesis.cancel();P.el.pause();
+  const u=P.sons[id];if(!u)return speak([{text,lang:'ar-SA'}]);
+  P.el.src=u;P.el.play().catch(()=>speak([{text,lang:'ar-SA'}]))}
+function transcript(s,sons){Object.assign(P.sons,sons);
+  return s.turns.filter(t=>t.text&&(t.who==='u'||t.who==='y')).map(t=>{const txt=t.ar||t.text,ar=/[\u0600-\u06FF]/.test(txt),vrai=!!sons[t.id];
+    return `<div class="tr1"><div class="lab"><button class="soft mini" data-play="${esc(t.id)}" data-text="${esc(txt)}" aria-label="Écouter la phrase">🔊</button>${t.who==='y'?'Youssef':'Toi'}${vrai?'':' · voix de synthèse'}</div><span dir="auto"${ar?' class="ar g"':''}>${esc(txt)}</span>${t.tr?`<div class="ytr">${esc(t.tr)}</div>`:''}${t.fr?`<div>${esc(t.fr)}</div>`:''}${((t.corr&&t.corr.erreurs)||[]).map(e=>`<div class="corr">${e.phrase_fautive?`<s class="ar">${esc(e.phrase_fautive)}</s> → `:''}<span class="ar">${esc(e.correction_ar)}</span> <i>${esc(e.correction_translit)}</i><div class="note" style="margin:2px 0 0">${esc(e.explication_fr)}</div></div>`).join('')}</div>`}).join('')}
+const quand=a=>new Date(a).toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+function renderConvs(){const l=LS.get('y_convs',[]);
+  $('#convs').innerHTML=l.length?l.slice(0,15).map((c,i)=>`<button class="soft" data-conv="${i}">🔊 ${esc(quand(c.at))} · niveau ${esc(c.level)}</button>`).join(''):'<p class="note" style="margin:0">Ton prochain appel apparaîtra ici.</p>'}
+async function relire(c){const el=$('#relire');el.innerHTML='<p class="note">Chargement…</p>';
+  try{const r=await mem('relire',{id:c.id,cle:c.cle});el.innerHTML=`<div class="bil" style="margin-top:16px"><h2>${esc(quand(r.session.created_at))}</h2>${transcript(r.session,r.sons)||'<p class="note">Aucune phrase dans cet appel.</p>'}</div>`;el.scrollIntoView({block:'start',behavior:'smooth'})}
+  catch(e){el.innerHTML=`<p class="note">Impossible de charger cette conversation : ${esc(e.message)}</p>`}}
+$('#convs').addEventListener('click',e=>{const b=e.target.closest('[data-conv]');if(b)relire(LS.get('y_convs',[])[+b.dataset.conv])});
+renderConvs();
+$('#rec').checked=LS.get('y_rec',true);$('#rec').addEventListener('change',e=>LS.set('y_rec',e.target.checked));
+
+/* ---------- avis ---------- */
+$('#fb').addEventListener('submit',async e=>{e.preventDefault();const texte=$('#fbtxt').value.trim(),m=$('#fbmsg');if(!texte)return;
+  $('#fbgo').disabled=true;m.textContent='Envoi…';
+  try{await mem('avis',{texte,cat:$('#fbcat').value,prenom:$('#prenom').value.trim()});$('#fbtxt').value='';m.textContent='Merci ! Ton message sera lu demain matin.'}
+  catch(x){m.textContent="L'envoi n'a pas marché : "+x.message}
+  $('#fbgo').disabled=false});
+
 /* ---------- affichage ---------- */
 function render(scroll=true){
   const s=C.sess;if(!s)return;const tr=s.level<=2;
@@ -170,7 +239,7 @@ function renderBilan(s){const b=s.bilan;
   $('#bilan').innerHTML=`<div class="bil"><h2>Bilan de l'appel</h2><p class="note" style="margin:0 0 12px">${b.minutes} min · ${b.nMsg} phrase(s) · ${b.nErr} correction(s) · niveau ${s.level} (${esc(LVNAME[s.level])})</p>
   <b>Tes erreurs les plus fréquentes</b>${b.top.length?`<ol>${b.top.map(t=>`<li><b>${esc(t.label)}</b> (${t.n}×) — ${t.ex.phrase_fautive?`<s class="ar">${esc(t.ex.phrase_fautive)}</s> → `:''}<span class="ar">${esc(t.ex.correction_ar)}</span> <i>${esc(t.ex.correction_translit)}</i><div class="note">${esc(t.ex.explication_fr)}</div></li>`).join('')}</ol>`:'<p>Aucune erreur, bravo ! 🎉</p>'}
   <b>Tes nouveaux mots (${b.words.length})</b>${b.words.length?b.words.map(w=>`<div class="w"><span class="ar">${esc(w.ar)}</span><div><b>${esc(w.fr)}</b><div class="note" style="margin:0">${esc(w.tr)}</div></div><button class="soft mini" data-say="${esc(w.ar)}" aria-label="Écouter">▶</button></div>`).join(''):'<p class="note">Aucun mot nouveau cette fois.</p>'}
-  <p class="note" style="margin-top:12px">Ce bilan arrivera aussi dans le mail de demain matin.</p></div><h2 style="margin:0 0 12px;font-size:22px">Nouvel appel</h2>`}
+  <p class="note" style="margin-top:12px">Ce bilan arrivera aussi dans le mail de demain matin.</p><details open><summary>Toute la conversation, phrase par phrase</summary>${transcript(s,(C.rec&&C.rec.urls)||{})}</details></div><h2 style="margin:0 0 12px;font-size:22px">Nouvel appel</h2>`}
 
 /* ---------- analyses ---------- */
 async function analyzeYoussef(t){
@@ -178,7 +247,8 @@ async function analyzeYoussef(t){
     const known=new Set(C.sess.words.map(w=>w.ar));const words=(r.mots_nouveaux||[]).filter(w=>!known.has(w.ar));
     Object.assign(t,{ar:r.ar,tr:r.translit,fr:r.fr,words});C.sess.words.push(...words)}
   catch(e){t.fr=t.fr||''}
-  render();save();
+  if(C.sess.ended){C.sess.bilan={...bilanOf(C.sess),minutes:C.sess.bilan.minutes};renderBilan(C.sess)}else render();
+  save();
 }
 async function analyzeLearner(t){
   try{const h=hist();const idx=h.findIndex(x=>x.who==='u'&&x.text===t.text);
@@ -187,7 +257,8 @@ async function analyzeLearner(t){
     t.tr=r.translit||'';t.fr=r.fr||'';
     C.sess.errors.push(...t.corr.erreurs.map(e=>({...e,msg:t.text,at:Date.now()})))}
   catch(e){}
-  render();save();
+  if(C.sess.ended){C.sess.bilan={...bilanOf(C.sess),minutes:C.sess.bilan.minutes};renderBilan(C.sess)}else render();
+  save();
 }
 
 /* ---------- recherche dans la presse ---------- */
@@ -215,24 +286,28 @@ async function searchNews(calls){
 function onEvent(ev){
   const s=C.sess;if(!s)return;
   switch(ev.type){
-    case 'input_audio_buffer.speech_started':status("Je t'écoute…");$('#av').classList.remove('talk');break;
+    case 'input_audio_buffer.speech_started':recStart('u',ev.item_id);status("Je t'écoute…");$('#av').classList.remove('talk');break;
+    case 'input_audio_buffer.speech_stopped':recStop('u');break;
+    case 'output_audio_buffer.started':recStart('y',ev.response_id);break;
+    case 'output_audio_buffer.cleared':recStop('y');break;
     case 'input_audio_buffer.committed':if(!turn(ev.item_id))s.turns.push({who:'u',id:ev.item_id,text:''});render();break;
     case 'conversation.item.input_audio_transcription.completed':{
       let t=turn(ev.item_id);if(!t){t={who:'u',id:ev.item_id};s.turns.push(t)}
       t.text=(ev.transcript||'').trim();
       // Transcriptions fantômes (silence ou bruit) : on les ignore.
       if(!t.text||/apprenante francophone|Conversation en arabe standard|sous-titres|subtitles/i.test(t.text)){s.turns.splice(s.turns.indexOf(t),1);render();break}
+      if(C.rec)recFlush(C.rec,s);
       render();if(/[\u0600-\u06FF]/.test(t.text))analyzeLearner(t);else{t.corr={erreurs:[],lecture_fr:'',lecture_ar:''};t.fr_only=true;render();save()}break}
     case 'conversation.item.input_audio_transcription.failed':{const t=turn(ev.item_id);if(t){t.text='(inaudible)';render()}break}
     case 'response.created':C.talking=true;C.pending=false;status('Youssef parle…');$('#av').classList.add('talk');break;
     case 'response.output_audio_transcript.delta':case 'response.audio_transcript.delta':{
       let t=turn(ev.item_id);if(!t){t={who:'y',id:ev.item_id,text:''};s.turns.push(t)}t.text+=ev.delta||'';render();break}
     case 'response.output_audio_transcript.done':case 'response.audio_transcript.done':{
-      let t=turn(ev.item_id);if(!t){t={who:'y',id:ev.item_id};s.turns.push(t)}t.text=(ev.transcript||t.text||'').trim();t.done=true;render();if(t.text)analyzeYoussef(t);break}
+      let t=turn(ev.item_id);if(!t){t={who:'y',id:ev.item_id};s.turns.push(t)}t.text=(ev.transcript||t.text||'').trim();t.done=true;if(C.rec){C.rec.item[ev.response_id]=ev.item_id;recFlush(C.rec,s)}render();if(t.text)analyzeYoussef(t);break}
     case 'response.done':{C.talking=false;
       const calls=((ev.response&&ev.response.output)||[]).filter(o=>o.type==='function_call'&&o.name==='chercher_actualite'&&o.status!=='incomplete');
       if(calls.length)searchNews(calls);else resume();break}
-    case 'output_audio_buffer.stopped':if(C.searching){$('#av').classList.remove('talk');break}status('À toi !','Réponds quand tu veux, Youssef attend.');$('#av').classList.remove('talk');break;
+    case 'output_audio_buffer.stopped':recStop('y');if(C.searching){$('#av').classList.remove('talk');break}status('À toi !','Réponds quand tu veux, Youssef attend.');$('#av').classList.remove('talk');break;
     case 'error':showErr('Youssef : '+(ev.error&&ev.error.message||'erreur'));break;
   }
 }
@@ -242,14 +317,16 @@ async function start(){
   Object.assign(me,{prenom:$('#prenom').value.trim()||'Louise',genre:$('#genre').value,level:+$('#level').value});LS.set('y_me',me);
   $('#go').disabled=true;status('Connexion…','Autorise le micro si ton navigateur le demande.');
   // iOS : la lecture audio doit être « débloquée » pendant le clic, avant toute attente.
+  recInit();P.el.pause();
   C.audio=$('#yaudio');try{C.audio.muted=false;const p=C.audio.play();if(p)p.catch(()=>{})}catch(x){}
   try{
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.RTCPeerConnection)throw new Error("ce navigateur ne permet pas l'appel vocal. Si tu as ouvert le lien depuis Gmail ou une autre appli, ouvre-le dans Safari ou Chrome (menu ⋯ → Ouvrir dans le navigateur)");
     C.mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+    recAdd('u',C.mic,.9);
     const tk=await call('token',{prenom:me.prenom,genre:me.genre,level:me.level});
     LS.set('y_code',C.code);$('#codebox').hidden=true;
     const pc=new RTCPeerConnection();C.pc=pc;
-    pc.ontrack=e=>{C.audio.srcObject=e.streams[0];const p=C.audio.play();if(p)p.catch(()=>status('Touche l\'écran pour entendre Youssef'))};
+    pc.ontrack=e=>{recAdd('y',e.streams[0],.4);C.audio.srcObject=e.streams[0];const p=C.audio.play();if(p)p.catch(()=>status('Touche l\'écran pour entendre Youssef'))};
     pc.addTrack(C.mic.getAudioTracks()[0],C.mic);
     const dc=pc.createDataChannel('oai-events');C.dc=dc;
     dc.onmessage=e=>{try{onEvent(JSON.parse(e.data))}catch(x){}};
@@ -266,6 +343,7 @@ async function start(){
     await pc.setRemoteDescription({type:'answer',sdp:await r.text()});
     C.sess={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),date:today(),prenom:me.prenom,genre:me.genre,level:me.level,turns:[],errors:[],words:[],ended:false,bilan:null,source:'voix'};
     C.searching=C.pending=C.talking=false;
+    recOpen(C.sess);
     C.t0=Date.now();$('#setup').hidden=true;$('#live').hidden=false;document.body.classList.add('incall');$('#bilan').innerHTML='';render();
     status('Youssef décroche…');
     C.tick=setInterval(()=>{const m=(Date.now()-C.t0)/60000;$('#timer').textContent=Math.floor(m)+' min '+String(Math.floor((m%1)*60)).padStart(2,'0')+' s';if(m>=MAX_MIN){showErr(`Appel arrêté après ${MAX_MIN} minutes pour garder le coût raisonnable. Tu peux rappeler Youssef.`);hang()}},1000);
@@ -282,6 +360,7 @@ async function start(){
   }
 }
 function cleanup(){
+  recEnd();
   clearInterval(C.tick);try{C.dc&&C.dc.close()}catch(e){}try{C.pc&&C.pc.close()}catch(e){}
   try{C.mic&&C.mic.getTracks().forEach(t=>t.stop())}catch(e){}
   clearTimeout(C.dropT);if(C.audio){try{C.audio.pause()}catch(e){}C.audio.srcObject=null}C.pc=C.dc=C.mic=null;$('#av').classList.remove('talk');document.body.classList.remove('incall');
@@ -289,7 +368,7 @@ function cleanup(){
 function hang(){
   const s=C.sess;cleanup();if(!s||s.ended)return;
   s.turns=s.turns.filter(t=>t.text);s.ended=true;s.bilan=bilanOf(s);save(true);
-  renderBilan(s);$('#live').hidden=true;$('#setup').hidden=false;$('#go').disabled=false;$('#mute').textContent='🎙️ Micro ouvert';
+  renderBilan(s);renderConvs();$('#relire').innerHTML='';$('#live').hidden=true;$('#setup').hidden=false;$('#go').disabled=false;$('#mute').textContent='🎙️ Micro ouvert';
   status('Appel terminé','Bravo ! Voici ton bilan.');scrollTo({top:0,behavior:'smooth'});
 }
 $('#go').addEventListener('click',start);
@@ -299,6 +378,7 @@ document.addEventListener('click',e=>{
   if(C.audio&&C.audio.srcObject&&C.audio.paused){const p=C.audio.play();if(p)p.catch(()=>{})}
   const c=e.target.closest('[data-corr]');if(c){const t=turn(c.dataset.corr);if(t&&t.corr)speak([{text:t.corr.lecture_fr,lang:'fr-FR'},{text:t.corr.lecture_ar,lang:'ar-SA'}])}
   const sh=e.target.closest('[data-show]');if(sh){const t=turn(sh.dataset.show);if(t){t.shown=true;render(false)}}
+  const pl=e.target.closest('[data-play]');if(pl)play(pl.dataset.play,pl.dataset.text);
   const w=e.target.closest('[data-say]');if(w)speak([{text:w.dataset.say,lang:'ar-SA'}]);
 });
 addEventListener('pagehide',()=>{if(C.sess&&!C.sess.ended){C.sess.ended=true;C.sess.bilan=bilanOf(C.sess);navigator.sendBeacon&&navigator.sendBeacon(FN,new Blob([JSON.stringify({code:C.code,action:'save',session:C.sess})],{type:'text/plain'}))}});
